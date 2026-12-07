@@ -1,54 +1,50 @@
 import { baseApi } from '../../utils/apiBaseQuery';
 
-const unwrapResponse = (response) => response?.data ?? response;
+
+let baseurl = "https://salonai.sobhoy.com";
 
 export const botApi = baseApi.injectEndpoints({
     endpoints: (builder) => ({
 
         TextChatInquiry: builder.mutation({
             query: (credentials) => ({
-                url: "/bots/chat",
+                url: baseurl + "/api/chat",
                 method: "POST",
                 body: credentials,
             }),
-            transformResponse: unwrapResponse,
         }),
 
 
         TextChatSelectSlot: builder.mutation({
             query: (credentials) => ({
-                url: "/bots/chat",
+                url: baseurl + "/api/chat",
                 method: "POST",
                 body: credentials,
             }),
-            transformResponse: unwrapResponse,
         }),
 
         TextChatProvideEmail: builder.mutation({
             query: (credentials) => ({
-                url: "/bots/chat",
+                url: baseurl + "/api/chat",
                 method: "POST",
                 body: credentials,
             }),
-            transformResponse: unwrapResponse,
         }),
 
 
         VoiceInput: builder.mutation({
             query: (credentials) => ({
-                url: "/bots/chat/voice",
+                url: baseurl + "/api/chat/voice",
                 method: "POST",
                 body: credentials,
             }),
-            transformResponse: unwrapResponse,
         }),
 
         getConversationHistory: builder.query({
             query: (sessionId) => ({
-                url: `/bots/chat/history/${sessionId}`,
+                url: baseurl + `/api/chat/history/${sessionId}`,
                 method: "GET",
             }),
-            transformResponse: unwrapResponse,
         }),
 
 
