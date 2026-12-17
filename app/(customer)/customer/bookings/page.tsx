@@ -405,9 +405,13 @@ function CustomerBookingsContent() {
 
                 <Link
                   href={
-                    booking.proId
-                      ? `/professionals/${booking.proId}`
-                      : "/discover"
+                    activeTab === "upcoming"
+                      ? booking.proId
+                        ? `/professionals/${booking.proId}`
+                        : "/discover"
+                      : booking.proId
+                        ? `/book/1?proId=${booking.proId}`
+                        : "/discover"
                   }
                   className="w-full sm:w-auto xl:w-full 2xl:w-auto text-center px-4 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold transition-colors shadow-xs whitespace-nowrap"
                 >

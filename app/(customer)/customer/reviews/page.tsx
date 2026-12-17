@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import {
   Star,
@@ -9,17 +9,92 @@ import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
+  Plus,
+  X,
+  Loader2,
 } from "lucide-react";
 import { useGetMyReviewsQuery } from "@/features/review/reviewApi";
 import { ListSkeleton } from "@/components/ui/skeleton";
 import ChairImage from "@/components/shared/ChairImage";
+import { getToken } from "@/utils/storage";
+import { toast } from "sonner";
 
 export default function CustomerReviewsPage() {
   const [currentPage, setCurrentPage] = useState(1);
-  const { data: reviewsResponse, isLoading } = useGetMyReviewsQuery({
+  const { data: reviewsResponse, isLoading, refetch } = useGetMyReviewsQuery({
     page: currentPage,
     limit: 10,
   });
+
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [appointments, setAppointments] = useState<any[]>([]);
+  const [entityType, setEntityType] = useState<"user" | "salon">("user");
+  const [selectedEntity, setSelectedEntity] = useState("");
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!isModalOpen) return;
+    const loadBookings = async () => {
+      try {
+        const token = getToken();
+        const res = await fetch("/api/v1/appointments/me?limit=50", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const json = await res.json();
+        if (res.ok && Array.isArray(json?.data)) {
+          setAppointments(json.data);
+          const first = json.data[0];
+          if (first?.professional?._id) {
+            setSelectedEntity(first.professional._id);
+          }
+        }
+      } catch {
+        // ignore
+      }
+    };
+    loadBookings();
+  }, [isModalOpen]);
+
+  const handleSubmitReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedEntity) {
+      toast.error("Please select a professional or salon to review");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const token = getToken();
+      const res = await fetch("/api/v1/reviews/create", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          entityType,
+          entity: selectedEntity,
+          rating: Number(rating),
+          comment: comment.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast.error(json?.message || "Failed to submit review");
+        return;
+      }
+      toast.success("Review submitted successfully!");
+      setIsModalOpen(false);
+      setComment("");
+      setRating(5);
+      refetch();
+    } catch {
+      toast.error("Failed to submit review");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const reviewsList: any[] = Array.isArray(reviewsResponse?.data?.data)
     ? reviewsResponse.data.data
@@ -52,14 +127,146 @@ export default function CustomerReviewsPage() {
   return (
     <div className="space-y-6 pb-16 font-sans text-foreground">
       {/* Header Section */}
-      <div className="space-y-1">
-        <h1 className="font-extrabold text-3xl sm:text-4xl text-foreground tracking-tight">
-          My Reviews
-        </h1>
-        <p className="text-xs sm:text-sm text-muted-foreground font-normal tracking-wide">
-          Manage and view all the feedback you have submitted for your appointments
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="font-extrabold text-3xl sm:text-4xl text-foreground tracking-tight">
+            My Reviews
+          </h1>
+          <p className="text-xs sm:text-sm text-muted-foreground font-normal tracking-wide">
+            Manage and view all the feedback you have submitted for your appointments
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setIsModalOpen(true)}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#D99722] hover:bg-[#C2841B] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer self-start sm:self-auto"
+        >
+          <Plus className="w-4 h-4" />
+          Write a Review
+        </button>
       </div>
+
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+          <form
+            onSubmit={handleSubmitReview}
+            className="bg-card border border-border rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold">Write a Review</h2>
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(false)}
+                className="p-1 rounded-lg hover:bg-muted"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-muted-foreground">
+                Review For
+              </label>
+              <select
+                value={entityType}
+                onChange={(e) => {
+                  const nextType = e.target.value as "user" | "salon";
+                  setEntityType(nextType);
+                  const first = appointments[0];
+                  setSelectedEntity(
+                    nextType === "user"
+                      ? first?.professional?._id || ""
+                      : first?.salon?._id || "",
+                  );
+                }}
+                className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+              >
+                <option value="user">Professional</option>
+                <option value="salon">Salon</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-muted-foreground">
+                Select From Your Appointments
+              </label>
+              <select
+                value={selectedEntity}
+                onChange={(e) => setSelectedEntity(e.target.value)}
+                required
+                className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+              >
+                <option value="">-- Select --</option>
+                {appointments.map((apt) => {
+                  const id =
+                    entityType === "user"
+                      ? apt.professional?._id
+                      : apt.salon?._id;
+                  const label =
+                    entityType === "user"
+                      ? `${apt.professional?.firstName || "Specialist"} ${apt.professional?.lastName || ""}`
+                      : apt.salon?.name || "Salon";
+                  if (!id) return null;
+                  return (
+                    <option key={`${apt._id}-${id}`} value={id}>
+                      {label} ({new Date(apt.startsAt).toLocaleDateString()})
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-muted-foreground">
+                Rating (1 - 5)
+              </label>
+              <select
+                value={rating}
+                onChange={(e) => setRating(Number(e.target.value))}
+                className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+              >
+                {[5, 4, 3, 2, 1].map((n) => (
+                  <option key={n} value={n}>
+                    {n} Star{n > 1 ? "s" : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-muted-foreground">
+                Comment
+              </label>
+              <textarea
+                rows={3}
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                placeholder="Share your experience..."
+                className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(false)}
+                className="px-4 py-2 rounded-lg border text-xs font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#D99722] text-white text-xs font-bold disabled:opacity-60"
+              >
+                {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Submit Review
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Reviews Stacked List */}
       <div className="space-y-4 pt-2">
