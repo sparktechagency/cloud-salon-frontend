@@ -1,248 +1,213 @@
 "use client";
 
-import { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { Clock, MapPin, Save, Loader2 } from "lucide-react";
+import { getToken } from "@/utils/storage";
 import { toast } from "sonner";
-import { Combobox } from "@/components/ui/combobox";
 
-interface DaySchedule {
+interface DaySlot {
   day: string;
-  isOpen: boolean;
-  start: string;
-  end: string;
+  openTime: string;
+  closeTime: string;
+  isAvailable: boolean;
 }
 
-const TIME_OPTIONS = [
-  "06:00 AM",
-  "06:30 AM",
-  "07:00 AM",
-  "07:30 AM",
-  "08:00 AM",
-  "08:30 AM",
-  "09:00 AM",
-  "09:30 AM",
-  "10:00 AM",
-  "10:30 AM",
-  "11:00 AM",
-  "11:30 AM",
-  "12:00 PM",
-  "12:30 PM",
-  "01:00 PM",
-  "01:30 PM",
-  "02:00 PM",
-  "02:30 PM",
-  "03:00 PM",
-  "03:30 PM",
-  "04:00 PM",
-  "04:30 PM",
-  "05:00 PM",
-  "05:30 PM",
-  "06:00 PM",
-  "06:30 PM",
-  "07:00 PM",
-  "07:30 PM",
-  "08:00 PM",
-  "08:30 PM",
-  "09:00 PM",
-  "09:30 PM",
-  "10:00 PM",
+const DEFAULT_SCHEDULE: DaySlot[] = [
+  { day: "Monday", openTime: "09:00", closeTime: "18:00", isAvailable: true },
+  { day: "Tuesday", openTime: "09:00", closeTime: "18:00", isAvailable: true },
+  { day: "Wednesday", openTime: "09:00", closeTime: "18:00", isAvailable: true },
+  { day: "Thursday", openTime: "09:00", closeTime: "18:00", isAvailable: true },
+  { day: "Friday", openTime: "09:00", closeTime: "18:00", isAvailable: true },
+  { day: "Saturday", openTime: "10:00", closeTime: "16:00", isAvailable: true },
+  { day: "Sunday", openTime: "10:00", closeTime: "16:00", isAvailable: false },
 ];
 
-const INITIAL_SCHEDULE: DaySchedule[] = [
-  { day: "Monday", isOpen: true, start: "09:00 AM", end: "06:00 PM" },
-  { day: "Tuesday", isOpen: true, start: "09:00 AM", end: "06:00 PM" },
-  { day: "Wednesday", isOpen: true, start: "09:00 AM", end: "06:00 PM" },
-  { day: "Thursday", isOpen: true, start: "09:00 AM", end: "06:00 PM" },
-  { day: "Friday", isOpen: true, start: "09:00 AM", end: "06:00 PM" },
-  { day: "Saturday", isOpen: true, start: "09:00 AM", end: "06:00 PM" },
-  { day: "Sunday", isOpen: false, start: "09:00 AM", end: "06:00 PM" },
-];
+export default function ProfessionalAvailabilityPage() {
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [isIndependentAvailable, setIsIndependentAvailable] = useState(true);
+  const [workingRadiusKm, setWorkingRadiusKm] = useState(25);
+  const [schedule, setSchedule] = useState<DaySlot[]>(DEFAULT_SCHEDULE);
 
-export default function AvailabilityPage() {
-  const [schedule, setSchedule] = useState<DaySchedule[]>(INITIAL_SCHEDULE);
-  const [isSaving, setIsSaving] = useState(false);
+  useEffect(() => {
+    const loadProfile = async () => {
+      setLoading(true);
+      try {
+        const token = getToken();
+        const res = await fetch("/api/v1/users/me", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const json = await res.json();
+        const pro = json?.data?.roleRef;
+        if (pro) {
+          if (typeof pro.isIndependentAvailable === "boolean") {
+            setIsIndependentAvailable(pro.isIndependentAvailable);
+          }
+          if (typeof pro.workingRadiusKm === "number") {
+            setWorkingRadiusKm(pro.workingRadiusKm);
+          }
+          if (
+            Array.isArray(pro.independentAvailability) &&
+            pro.independentAvailability.length > 0
+          ) {
+            setSchedule(pro.independentAvailability);
+          }
+        }
+      } catch {
+        toast.error("Failed to load availability settings");
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadProfile();
+  }, []);
 
-  const toggleDayOpen = (index: number) => {
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const token = getToken();
+      const res = await fetch("/api/v1/professionals/me", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          isIndependentAvailable,
+          workingRadiusKm: Number(workingRadiusKm) || 25,
+          independentAvailability: schedule,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast.error(json?.message || "Failed to save availability");
+        return;
+      }
+      toast.success("Availability & working radius saved!");
+    } catch {
+      toast.error("Failed to save availability");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const updateDay = (idx: number, patch: Partial<DaySlot>) => {
     setSchedule((prev) =>
-      prev.map((item, idx) =>
-        idx === index ? { ...item, isOpen: !item.isOpen } : item
-      )
+      prev.map((item, i) => (i === idx ? { ...item, ...patch } : item)),
     );
   };
 
-  const updateStartTime = (index: number, newTime: string) => {
-    setSchedule((prev) =>
-      prev.map((item, idx) =>
-        idx === index ? { ...item, start: newTime } : item
-      )
+  if (loading) {
+    return (
+      <div className="p-8 flex items-center justify-center gap-2 text-sm text-muted-foreground">
+        <Loader2 className="w-4 h-4 animate-spin" />
+        Loading availability settings...
+      </div>
     );
-  };
-
-  const updateEndTime = (index: number, newTime: string) => {
-    setSchedule((prev) =>
-      prev.map((item, idx) =>
-        idx === index ? { ...item, end: newTime } : item
-      )
-    );
-  };
-
-  const handleSaveChanges = () => {
-    setIsSaving(true);
-    setTimeout(() => {
-      setIsSaving(false);
-      toast.success("Availability settings saved successfully!");
-    }, 400);
-  };
-
-  // Dynamic stats calculated from schedule
-  const openDaysCount = schedule.filter((s) => s.isOpen).length;
-  const sundaySchedule = schedule.find((s) => s.day === "Sunday");
-  const sundayStatus = sundaySchedule?.isOpen ? "Open" : "Closed";
-  const totalWeeklyHours = openDaysCount * 9; // average 9 hrs per open day
+  }
 
   return (
-    <div className="space-y-6 pb-16 font-sans text-foreground">
-      {/* Header Section */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="font-extrabold text-3xl sm:text-4xl text-foreground tracking-tight">
-            Availability
+    <form
+      onSubmit={handleSave}
+      className="p-6 md:p-8 max-w-4xl mx-auto space-y-6"
+    >
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold flex items-center gap-2">
+            <Clock className="w-6 h-6 text-[#D99722]" />
+            Independent Availability & Radius
           </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground font-normal">
-            Manage your working hours, breaks, and daily schedule
+          <p className="text-sm text-muted-foreground mt-1">
+            Configure when you accept independent bookings and the travel radius
+            for dynamic Cloud Salon workspace allocation.
           </p>
         </div>
 
         <button
-          type="button"
-          onClick={handleSaveChanges}
-          disabled={isSaving}
-          className="px-6 py-2.5 bg-primary hover:bg-primary/90 text-primary-foreground text-xs sm:text-sm font-medium rounded-sm shadow-xs transition-colors cursor-pointer disabled:opacity-70 active:scale-[0.98] self-start sm:self-auto"
+          type="submit"
+          disabled={saving}
+          className="inline-flex items-center gap-2 rounded-lg bg-[#D99722] px-4 py-2 text-sm font-semibold text-white hover:bg-[#c2851a] disabled:opacity-60"
         >
-          {isSaving ? "Saving..." : "Save Changes"}
+          {saving ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : (
+            <Save className="w-4 h-4" />
+          )}
+          Save Changes
         </button>
       </div>
 
-      {/* Stat Metric Cards matching business-profile overview */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-card border border-border rounded-lg p-5 hover:border-primary/50 transition-colors shadow-2xs">
-          <div className="text-3xl font-extrabold text-foreground mb-1 tracking-tight">
-            {openDaysCount} Days
+      <div className="rounded-xl border bg-card p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+        <label className="flex items-center justify-between gap-4 rounded-lg border p-4 cursor-pointer">
+          <div>
+            <p className="font-medium text-sm">Independent Availability</p>
+            <p className="text-xs text-muted-foreground">
+              Allow bookings outside salon shifts using dynamic workspaces
+            </p>
           </div>
-          <p className="text-xs text-muted-foreground font-normal">Working Days / Week</p>
-        </div>
+          <input
+            type="checkbox"
+            checked={isIndependentAvailable}
+            onChange={(e) => setIsIndependentAvailable(e.target.checked)}
+            className="h-4 w-4 accent-[#D99722]"
+          />
+        </label>
 
-        <div className="bg-card border border-border rounded-lg p-5 hover:border-primary/50 transition-colors shadow-2xs">
-          <div className="text-3xl font-extrabold text-foreground mb-1 tracking-tight">
-            {totalWeeklyHours} hrs
-          </div>
-          <p className="text-xs text-muted-foreground font-normal">Total Weekly Hours</p>
-        </div>
-
-        <div className="bg-card border border-border rounded-lg p-5 hover:border-primary/50 transition-colors shadow-2xs">
-          <div className="text-3xl font-extrabold text-foreground mb-1 tracking-tight">
-            {sundayStatus}
-          </div>
-          <p className="text-xs text-muted-foreground font-normal">Sunday Status</p>
+        <div className="rounded-lg border p-4 space-y-1.5">
+          <label className="text-sm font-medium flex items-center gap-1.5">
+            <MapPin className="w-4 h-4 text-[#D99722]" />
+            Working Radius (km)
+          </label>
+          <input
+            type="number"
+            min={1}
+            max={200}
+            value={workingRadiusKm}
+            onChange={(e) => setWorkingRadiusKm(Number(e.target.value))}
+            className="w-full rounded-lg border bg-background px-3 py-1.5 text-sm"
+          />
         </div>
       </div>
 
-      {/* Schedule Table Container */}
-      <div className="bg-card border border-border rounded-lg overflow-hidden shadow-xs">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse min-w-[640px]">
-            {/* Table Header */}
-            <thead>
-              <tr className="bg-accent border-b border-border text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                <th className="py-3.5 px-6 w-1/4">DAY</th>
-                <th className="py-3.5 px-4 w-1/6">STATUS</th>
-                <th className="py-3.5 px-4 w-1/3">START TIME</th>
-                <th className="py-3.5 px-6 w-1/3">END TIME</th>
-              </tr>
-            </thead>
+      <div className="rounded-xl border bg-card divide-y">
+        {schedule.map((slot, idx) => (
+          <div
+            key={slot.day}
+            className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <label className="flex items-center gap-3 min-w-[140px]">
+              <input
+                type="checkbox"
+                checked={slot.isAvailable}
+                onChange={(e) =>
+                  updateDay(idx, { isAvailable: e.target.checked })
+                }
+                className="h-4 w-4 accent-[#D99722]"
+              />
+              <span className="text-sm font-medium">{slot.day}</span>
+            </label>
 
-            {/* Table Body */}
-            <tbody className="divide-y divide-border text-xs sm:text-sm">
-              {schedule.map((item, idx) => (
-                <tr
-                  key={item.day}
-                  className={`transition-colors ${
-                    item.isOpen
-                      ? "bg-card hover:bg-accent/50"
-                      : "bg-accent/40"
-                  }`}
-                >
-                  {/* Day Column */}
-                  <td className="py-4 px-6">
-                    <span
-                      className={`font-semibold ${
-                        item.isOpen ? "text-foreground" : "text-muted-foreground"
-                      }`}
-                    >
-                      {item.day}
-                    </span>
-                  </td>
-
-                  {/* Open Toggle Switch Column */}
-                  <td className="py-4 px-4">
-                    <button
-                      type="button"
-                      onClick={() => toggleDayOpen(idx)}
-                      className={`w-12 h-6 rounded-full p-0.5 transition-colors relative cursor-pointer focus:outline-none ${
-                        item.isOpen ? "bg-primary" : "bg-muted"
-                      }`}
-                      aria-label={`Toggle ${item.day}`}
-                    >
-                      <div
-                        className={`w-5 h-5 rounded-full bg-background shadow-md transform transition-transform ${
-                          item.isOpen ? "translate-x-6" : "translate-x-0"
-                        }`}
-                      />
-                    </button>
-                  </td>
-
-                  {/* Start & End Columns when OPEN vs OFF */}
-                  {item.isOpen ? (
-                    <>
-                      {/* Start Time */}
-                      <td className="py-4 px-4">
-                        <div className="w-40">
-                          <Combobox
-                            options={TIME_OPTIONS.map((t) => ({ value: t, label: t }))}
-                            value={item.start}
-                            onChange={(val) => updateStartTime(idx, val)}
-                            triggerClassName="w-full h-10 bg-accent hover:border-primary/60 text-xs font-medium text-foreground px-3 rounded-sm border border-border"
-                            align="start"
-                          />
-                        </div>
-                      </td>
-
-                      {/* End Time */}
-                      <td className="py-4 px-6">
-                        <div className="w-40">
-                          <Combobox
-                            options={TIME_OPTIONS.map((t) => ({ value: t, label: t }))}
-                            value={item.end}
-                            onChange={(val) => updateEndTime(idx, val)}
-                            triggerClassName="w-full h-10 bg-accent hover:border-primary/60 text-xs font-medium text-foreground px-3 rounded-sm border border-border"
-                            align="start"
-                          />
-                        </div>
-                      </td>
-                    </>
-                  ) : (
-                    /* Day Off Text */
-                    <td colSpan={2} className="py-4 px-4">
-                      <span className="text-xs text-muted-foreground font-medium bg-accent px-3 py-1.5 rounded-sm border border-border inline-block">
-                        Day off
-                      </span>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="time"
+                value={slot.openTime}
+                disabled={!slot.isAvailable}
+                onChange={(e) => updateDay(idx, { openTime: e.target.value })}
+                className="rounded-lg border bg-background px-3 py-1.5 text-sm disabled:opacity-50"
+              />
+              <span className="text-xs text-muted-foreground">to</span>
+              <input
+                type="time"
+                value={slot.closeTime}
+                disabled={!slot.isAvailable}
+                onChange={(e) => updateDay(idx, { closeTime: e.target.value })}
+                className="rounded-lg border bg-background px-3 py-1.5 text-sm disabled:opacity-50"
+              />
+            </div>
+          </div>
+        ))}
       </div>
-    </div>
+    </form>
   );
 }

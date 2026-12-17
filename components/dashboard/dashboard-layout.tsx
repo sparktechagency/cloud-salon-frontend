@@ -113,14 +113,34 @@ export default function DashboardLayout({
   }, [profileData, profileResponse, dispatch]);
 
   useEffect(() => {
-    if (user?.role && user.role !== role && !(role === "professional" && user.role === "business")) {
-      const targetDashboard =
-        user.role === "professional" || user.role === "business"
-          ? "/professional/dashboard"
-          : "/customer/overview";
+    const userRoles: string[] = Array.isArray(user?.roles) && user.roles.length
+      ? user.roles
+      : user?.role
+        ? [user.role]
+        : [];
+    const canAccessBusiness =
+      isSalonOwner ||
+      userRoles.includes("business") ||
+      userRoles.includes("salon_owner") ||
+      userRoles.includes("salon_manager") ||
+      userRoles.includes("receptionist");
+    const canAccessProfessional =
+      userRoles.includes("professional") ||
+      userRoles.includes("business") ||
+      userRoles.includes("salon_owner") ||
+      userRoles.includes("salon_employee");
+
+    if (user?.role) {
+      if (role === "business" && canAccessBusiness) return;
+      if (role === "professional" && canAccessProfessional) return;
+      if (role === "customer" && user.role === "customer") return;
+
+      const targetDashboard = canAccessProfessional
+        ? "/professional/dashboard"
+        : "/customer/overview";
       router.replace(targetDashboard);
     }
-  }, [user, role, router]);
+  }, [user, role, isSalonOwner, router]);
 
   const config = DASHBOARD_CONFIGS[role] || DASHBOARD_CONFIGS.customer;
   const navItems = role === "professional"
@@ -135,6 +155,7 @@ export default function DashboardLayout({
         navItems={navItems}
         isOpen={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
+        isSalonOwner={isSalonOwner}
       />
 
       {/* Main Content Wrapper (offsetted by sidebar width on desktop) */}

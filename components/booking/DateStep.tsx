@@ -38,6 +38,8 @@ export default function DateStep({
     return `${year}-${month}-${day}`;
   };
   const todayStr = formatLocalYYYYMMDD(today);
+  const minAdvanceDate = new Date(today.getTime() + 24 * 60 * 60 * 1000);
+  const minBookingDateStr = formatLocalYYYYMMDD(minAdvanceDate);
 
   // Format helper for YYYY-MM-DD
   const formatYYYYMMDD = (dStr?: string) => {
@@ -113,7 +115,7 @@ export default function DateStep({
 
   // Check if a date string is open and bookable
   const isDateBookable = (dateStr: string): boolean => {
-    if (!dateStr || dateStr < todayStr) return false;
+    if (!dateStr || dateStr < minBookingDateStr) return false;
     if (minAvailableStr && dateStr < minAvailableStr) return false;
     if (maxAvailableStr && dateStr > maxAvailableStr) return false;
     if (isOffDayFromDateStr(dateStr)) return false;
@@ -140,7 +142,7 @@ export default function DateStep({
 
   // Auto-initialize selectedDate to the first valid open day (skipping off-days & past dates)
   useEffect(() => {
-    const baseStart = minAvailableStr && minAvailableStr > todayStr ? minAvailableStr : todayStr;
+    const baseStart = minAvailableStr && minAvailableStr > minBookingDateStr ? minAvailableStr : minBookingDateStr;
     if (!selectedDate || !isDateBookable(selectedDate)) {
       const firstOpen = findFirstOpenDate(baseStart);
       setSelectedDate(firstOpen);
@@ -148,7 +150,7 @@ export default function DateStep({
   }, [minAvailableStr, maxAvailableStr, availability, selectedDate]);
 
   // Calendar View Month/Year state
-  const initialRefDateStr = selectedDate || (minAvailableStr && minAvailableStr >= todayStr ? minAvailableStr : todayStr);
+  const initialRefDateStr = selectedDate || (minAvailableStr && minAvailableStr >= minBookingDateStr ? minAvailableStr : minBookingDateStr);
   const initialDateObj = new Date(initialRefDateStr + "T00:00:00");
   const [viewDate, setViewDate] = useState<Date>(
     isNaN(initialDateObj.getTime()) ? today : initialDateObj
@@ -206,7 +208,7 @@ export default function DateStep({
 
   const isPastDay = (dayNum: number) => {
     const dateStr = formatFullDate(dayNum);
-    return dateStr < todayStr;
+    return dateStr < minBookingDateStr;
   };
 
   const isOutsideAvailableRange = (dayNum: number) => {
@@ -257,7 +259,7 @@ export default function DateStep({
           <input
             id="manual-date-picker"
             type="date"
-            min={minAvailableStr && minAvailableStr > todayStr ? minAvailableStr : todayStr}
+            min={minAvailableStr && minAvailableStr > minBookingDateStr ? minAvailableStr : minBookingDateStr}
             max={maxAvailableStr || undefined}
             value={selectedDate || ""}
             onChange={handleCustomDateChange}

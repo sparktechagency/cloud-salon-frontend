@@ -1,14 +1,12 @@
 import { baseApi } from '../../utils/apiBaseQuery';
 
 
-let baseurl = "https://salonai.sobhoy.com";
-
 export const botApi = baseApi.injectEndpoints({
     endpoints: (builder) => ({
 
         TextChatInquiry: builder.mutation({
             query: (credentials) => ({
-                url: baseurl + "/api/chat",
+                url: "/bot/chat",
                 method: "POST",
                 body: credentials,
             }),
@@ -17,7 +15,7 @@ export const botApi = baseApi.injectEndpoints({
 
         TextChatSelectSlot: builder.mutation({
             query: (credentials) => ({
-                url: baseurl + "/api/chat",
+                url: "/bot/chat",
                 method: "POST",
                 body: credentials,
             }),
@@ -25,7 +23,7 @@ export const botApi = baseApi.injectEndpoints({
 
         TextChatProvideEmail: builder.mutation({
             query: (credentials) => ({
-                url: baseurl + "/api/chat",
+                url: "/bot/chat",
                 method: "POST",
                 body: credentials,
             }),
@@ -34,7 +32,7 @@ export const botApi = baseApi.injectEndpoints({
 
         VoiceInput: builder.mutation({
             query: (credentials) => ({
-                url: baseurl + "/api/chat/voice",
+                url: "/bot/chat",
                 method: "POST",
                 body: credentials,
             }),
@@ -42,7 +40,7 @@ export const botApi = baseApi.injectEndpoints({
 
         getConversationHistory: builder.query({
             query: (sessionId) => ({
-                url: baseurl + `/api/chat/history/${sessionId}`,
+                url: `/bot/history/${sessionId}`,
                 method: "GET",
             }),
         }),

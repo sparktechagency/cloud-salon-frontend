@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useSelector } from "react-redux";
-import { LogOut, X, Loader2 } from "lucide-react";
+import { LogOut, X, Loader2, ArrowLeftRight } from "lucide-react";
 import { NavItem, RoleType } from "./nav-config";
 import Image from "next/image";
 import ThemeToggle from "@/components/shared/theme-toggle";
@@ -30,12 +30,15 @@ interface DashboardSidebarProps {
   navItems: NavItem[];
   isOpen: boolean;
   onClose: () => void;
+  isSalonOwner?: boolean;
 }
 
 export default function DashboardSidebar({
+  role,
   navItems,
   isOpen,
   onClose,
+  isSalonOwner = false,
 }: DashboardSidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -210,6 +213,31 @@ export default function DashboardSidebar({
             </div>
           </div>
         </div>
+
+        {/* Role / Work-Mode Switcher for Salon Owners */}
+        {(isSalonOwner || role === "business") && (
+          <div className="px-4 py-3 border-t border-white/10">
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                router.push(
+                  role === "business"
+                    ? "/professional/dashboard"
+                    : "/business/dashboard",
+                );
+              }}
+              className="flex items-center justify-between w-full px-3 py-2.5 rounded-sm bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-medium text-gray-200 transition-colors cursor-pointer"
+            >
+              <span>
+                {role === "business"
+                  ? "Switch to Professional"
+                  : "Switch to Salon Owner"}
+              </span>
+              <ArrowLeftRight className="w-4 h-4 text-[#D99722]" />
+            </button>
+          </div>
+        )}
 
         {/* Logout Footer Section */}
         <div className="p-4 border-t border-white/10">
