@@ -134,7 +134,27 @@ export default function DashboardSidebar({
 
         {/* Navigation Menu */}
         <nav className="flex-1 py-6 space-y-1.5 overflow-y-auto">
-          {navItems.map((item) => {
+          {navItems
+            .filter((item) => {
+              const userRoles: string[] = Array.isArray(user?.roles) && user.roles.length
+                ? user.roles
+                : user?.role
+                  ? [user.role]
+                  : [];
+              const isRestrictedStaff =
+                !isSalonOwner &&
+                !userRoles.includes("salon_owner") &&
+                (userRoles.includes("salon_manager") ||
+                  userRoles.includes("receptionist"));
+              if (
+                isRestrictedStaff &&
+                (item.href.includes("/analytics") || item.href.includes("/earnings"))
+              ) {
+                return false;
+              }
+              return true;
+            })
+            .map((item) => {
             const Icon = item.icon;
             // Check active state
             const isActive =

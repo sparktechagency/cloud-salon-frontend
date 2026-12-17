@@ -113,6 +113,8 @@ function ProfessionalBookingsContent() {
   }, [searchParams]);
   const [currentPage, setCurrentPage] = useState(1);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [workspaceLoading, setWorkspaceLoading] = useState(false);
+  const [alternativeWorkspaces, setAlternativeWorkspaces] = useState<any[]>([]);
   const [selectedAppointment, setSelectedAppointment] = useState<any | null>(null);
   const [messagingCustomerId, setMessagingCustomerId] = useState<string | null>(null);
   const [confirmActionModal, setConfirmActionModal] = useState<{
@@ -218,6 +220,55 @@ function ProfessionalBookingsContent() {
       appointmentId: null,
       newStatus: null,
     });
+  };
+
+  const handleWorkspaceProposal = async (
+    appointmentId: string,
+    action: "accept" | "reject",
+    alternativeChairId?: string,
+  ) => {
+    setWorkspaceLoading(true);
+    try {
+      const token =
+        typeof window !== "undefined" ? localStorage.getItem("salon-token") || localStorage.getItem("token") : "";
+      const res = await fetch(`/api/v1/appointments/${appointmentId}/workspace-proposal`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          action,
+          ...(alternativeChairId ? { alternativeChairId } : {}),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast.error(json?.message || "Failed to update workspace proposal");
+        return;
+      }
+      toast.success(
+        action === "accept"
+          ? "Workspace accepted!"
+          : "Workspace rejected. Loading alternatives...",
+      );
+      if (action === "reject") {
+        const altRes = await fetch(`/api/v1/appointments/${appointmentId}/alternatives`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        const altJson = await altRes.json();
+        if (altRes.ok && Array.isArray(altJson?.data)) {
+          setAlternativeWorkspaces(altJson.data);
+        }
+      } else {
+        setAlternativeWorkspaces([]);
+      }
+      refetch();
+    } catch {
+      toast.error("Failed to update workspace proposal");
+    } finally {
+      setWorkspaceLoading(false);
+    }
   };
 
   const handleMessageCustomer = async (customer: any) => {
@@ -800,6 +851,75 @@ function ProfessionalBookingsContent() {
                     </div>
                   </div>
                 </div>
+
+                {/* Dynamic Workspace Proposal Actions */}
+                {activeDetail?.workspaceProposal?.status &&
+                  activeDetail.workspaceProposal.status !== "none" && (
+                    <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-bold uppercase tracking-wider text-amber-600">
+                            Dynamic Workspace Proposal ({activeDetail.workspaceProposal.status.replace("_", " ")})
+                          </p>
+                          <p className="text-xs text-muted-foreground mt-0.5">
+                            Cloud Salon allocated {chair?.name || "a workspace"} for this booking.
+                          </p>
+                        </div>
+                        {(activeDetail.workspaceProposal.status === "proposed" ||
+                          activeDetail.workspaceProposal.status === "alternative_proposed") && (
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={workspaceLoading}
+                              onClick={() => handleWorkspaceProposal(activeDetail._id, "accept")}
+                              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              Accept Workspace
+                            </button>
+                            <button
+                              type="button"
+                              disabled={workspaceLoading}
+                              onClick={() => handleWorkspaceProposal(activeDetail._id, "reject")}
+                              className="px-3 py-1.5 rounded-lg bg-destructive/15 hover:bg-destructive/25 text-destructive text-xs font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              Reject &amp; Alternatives
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      {alternativeWorkspaces.length > 0 && (
+                        <div className="space-y-2 pt-2 border-t border-amber-500/20">
+                          <p className="text-xs font-semibold">Available Alternative Workspaces:</p>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {alternativeWorkspaces.map((alt: any) => (
+                              <div
+                                key={alt._id}
+                                className="flex items-center justify-between p-2.5 rounded-lg bg-background border text-xs"
+                              >
+                                <div>
+                                  <p className="font-semibold">{alt.name}</p>
+                                  <p className="text-muted-foreground">
+                                    {alt.salon?.name || alt.location}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={workspaceLoading}
+                                  onClick={() =>
+                                    handleWorkspaceProposal(activeDetail._id, "accept", alt._id)
+                                  }
+                                  className="px-2.5 py-1 rounded bg-[#D99722] text-white font-semibold cursor-pointer"
+                                >
+                                  Select
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                 {/* Salon Info (when available) */}
                 {salon && (

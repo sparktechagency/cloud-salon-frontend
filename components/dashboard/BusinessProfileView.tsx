@@ -180,6 +180,7 @@ export default function BusinessProfileView() {
     phone: "",
     website: "",
     instagram: "",
+    bufferMinutes: 0,
     availability: [
       { day: "Monday", openTime: "09:00", closeTime: "19:00", isAvailable: true },
       { day: "Tuesday", openTime: "09:00", closeTime: "19:00", isAvailable: true },
@@ -222,6 +223,7 @@ export default function BusinessProfileView() {
         phone: salonData.phone || "",
         website: salonData.website || "",
         instagram: salonData.instagram || "",
+        bufferMinutes: Number(salonData.bufferMinutes) || 0,
         availability: Array.isArray(salonData.availability) && salonData.availability.length > 0
           ? salonData.availability
           : [
@@ -426,6 +428,7 @@ export default function BusinessProfileView() {
         phone: formData.phone.trim() || "+1-555-019-2834",
         website: formData.website.trim() || "https://www.luxeglow.com",
         instagram: formData.instagram.trim() || "@luxeglowstudio",
+        bufferMinutes: Math.max(0, Number(formData.bufferMinutes) || 0),
         availability: formData.availability,
         address: {
           line1: formData.address.line1.trim() || "Dhaka, Bangladesh",
@@ -1176,6 +1179,25 @@ export default function BusinessProfileView() {
             </div>
           </div>
 
+          <div className="pt-4 border-t border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <label className="text-xs font-semibold text-foreground">
+              Buffer Time Between Appointments (minutes)
+            </label>
+            <input
+              type="number"
+              min={0}
+              max={120}
+              value={formData.bufferMinutes}
+              onChange={(e) =>
+                setFormData((prev) => ({
+                  ...prev,
+                  bufferMinutes: Math.max(0, Number(e.target.value) || 0),
+                }))
+              }
+              className="w-28 rounded-lg border border-input bg-background px-3 py-1.5 text-sm"
+            />
+          </div>
+
           <div className="pt-5 border-t border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <p className="text-xs text-muted-foreground flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
@@ -1299,6 +1321,25 @@ export default function BusinessProfileView() {
             ))}
           </div>
 
+          <div className="pt-4 border-t border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <label className="text-xs font-semibold text-foreground">
+              Buffer Time Between Appointments (minutes)
+            </label>
+            <input
+              type="number"
+              min={0}
+              max={120}
+              value={formData.bufferMinutes}
+              onChange={(e) =>
+                setFormData((prev) => ({
+                  ...prev,
+                  bufferMinutes: Math.max(0, Number(e.target.value) || 0),
+                }))
+              }
+              className="w-28 rounded-lg border border-input bg-background px-3 py-1.5 text-sm"
+            />
+          </div>
+
           <div className="pt-5 border-t border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <p className="text-xs text-muted-foreground flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5 text-primary shrink-0" />
@@ -1391,6 +1432,25 @@ export default function BusinessProfileView() {
                 disabled={isUploading}
               />
             </label>
+          </div>
+
+          <div className="pt-4 border-t border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <label className="text-xs font-semibold text-foreground">
+              Buffer Time Between Appointments (minutes)
+            </label>
+            <input
+              type="number"
+              min={0}
+              max={120}
+              value={formData.bufferMinutes}
+              onChange={(e) =>
+                setFormData((prev) => ({
+                  ...prev,
+                  bufferMinutes: Math.max(0, Number(e.target.value) || 0),
+                }))
+              }
+              className="w-28 rounded-lg border border-input bg-background px-3 py-1.5 text-sm"
+            />
           </div>
 
           <div className="pt-5 border-t border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">

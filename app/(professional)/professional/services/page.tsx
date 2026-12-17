@@ -42,6 +42,8 @@ interface ServiceItem {
   description: string;
   priceInUSD: number;
   durationInMinutes: number;
+  requiredResources?: string[];
+  workingRadiusKm?: number | null;
   status?: string;
   uid?: string;
 }
@@ -86,6 +88,8 @@ export default function ProfessionalServicesPage() {
     description: "",
     priceInUSD: "75",
     durationInMinutes: "90",
+    requiredResources: "",
+    workingRadiusKm: "",
   });
 
   const handleOpenAdd = () => {
@@ -96,6 +100,8 @@ export default function ProfessionalServicesPage() {
       description: "",
       priceInUSD: "75",
       durationInMinutes: "90",
+      requiredResources: "",
+      workingRadiusKm: "",
     });
     setEditingServiceId(null);
     setModalMode("add");
@@ -114,6 +120,13 @@ export default function ProfessionalServicesPage() {
       description: service.description || "",
       priceInUSD: String(service.priceInUSD ?? 75),
       durationInMinutes: String(service.durationInMinutes ?? 90),
+      requiredResources: Array.isArray(service.requiredResources)
+        ? service.requiredResources.join(", ")
+        : "",
+      workingRadiusKm:
+        service.workingRadiusKm !== undefined && service.workingRadiusKm !== null
+          ? String(service.workingRadiusKm)
+          : "",
     });
     setEditingServiceId(service._id);
     setModalMode("edit");
@@ -143,13 +156,22 @@ export default function ProfessionalServicesPage() {
       return;
     }
 
-    const payload = {
+    const requiredResourcesArr = form.requiredResources
+      .split(",")
+      .map((r) => r.trim())
+      .filter(Boolean);
+
+    const payload: Record<string, any> = {
       name: form.name.trim(),
       category: form.category || DEFAULT_CATEGORY_ID,
       description: form.description.trim(),
       priceInUSD: Number(form.priceInUSD) || 0,
       durationInMinutes: Number(form.durationInMinutes) || 30,
+      requiredResources: requiredResourcesArr,
     };
+    if (form.workingRadiusKm !== "") {
+      payload.workingRadiusKm = Number(form.workingRadiusKm) || 0;
+    }
 
     try {
       if (modalMode === "add") {
@@ -280,6 +302,15 @@ export default function ProfessionalServicesPage() {
                           {categoryName}
                         </span>
                       )}
+                      {Array.isArray(service.requiredResources) &&
+                        service.requiredResources.map((res) => (
+                          <span
+                            key={res}
+                            className="inline-flex items-center px-2 py-0.5 bg-[#D99722]/10 text-[#D99722] text-[11px] rounded-md"
+                          >
+                            {res}
+                          </span>
+                        ))}
                     </div>
                   </div>
                 </div>
@@ -404,6 +435,36 @@ export default function ProfessionalServicesPage() {
                   value={form.durationInMinutes}
                   onChange={(e) => setForm({ ...form, durationInMinutes: e.target.value })}
                   placeholder="90"
+                  className="w-full bg-background border border-input rounded-sm px-4 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
+                />
+              </div>
+            </div>
+
+            {/* Field 6 & 7: Required Workspace Resources & Radius */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground block">
+                  Required Resources <span className="text-muted-foreground font-normal">(comma-separated)</span>
+                </label>
+                <input
+                  type="text"
+                  value={form.requiredResources}
+                  onChange={(e) => setForm({ ...form, requiredResources: e.target.value })}
+                  placeholder="e.g. wash_basin, styling_chair"
+                  className="w-full bg-background border border-input rounded-sm px-4 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground block">
+                  Working Radius Override (km)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={form.workingRadiusKm}
+                  onChange={(e) => setForm({ ...form, workingRadiusKm: e.target.value })}
+                  placeholder="Uses profile radius (25 km)"
                   className="w-full bg-background border border-input rounded-sm px-4 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
                 />
               </div>

@@ -23,6 +23,14 @@ import { useUploadMutation } from "@/features/upload/uploadApi";
 interface Chair {
   _id: string;
   name: string;
+  workspaceType?: "chair" | "station" | "private_room" | "other";
+  capacity?: number;
+  resources?: string[];
+  pricing?: {
+    hourly?: number;
+    daily?: number;
+    perService?: number;
+  };
   description?: string;
   photo?: string;
   location?: string;
@@ -59,8 +67,13 @@ export default function ChairsSpacePage() {
 
   const [form, setForm] = useState({
     name: "",
+    workspaceType: "chair",
+    capacity: "1",
+    resources: "",
     location: "",
     pricePerDayInUSD: "45",
+    hourlyPrice: "",
+    perServicePrice: "",
     description: "",
     photo: "",
   });
@@ -137,8 +150,13 @@ export default function ChairsSpacePage() {
   const handleOpenAdd = () => {
     setForm({
       name: "",
+      workspaceType: "chair",
+      capacity: "1",
+      resources: "",
       location: "",
       pricePerDayInUSD: "45",
+      hourlyPrice: "",
+      perServicePrice: "",
       description: "",
       photo: "",
     });
@@ -152,8 +170,13 @@ export default function ChairsSpacePage() {
     const photoUrl = typeof chair.photo === "string" ? chair.photo : extractImageUrl(chair.photo);
     setForm({
       name: chair.name || "",
+      workspaceType: chair.workspaceType || "chair",
+      capacity: String(chair.capacity ?? 1),
+      resources: Array.isArray(chair.resources) ? chair.resources.join(", ") : "",
       location: chair.location || "",
       pricePerDayInUSD: chair.pricePerDayInUSD !== undefined ? String(chair.pricePerDayInUSD) : "45",
+      hourlyPrice: chair.pricing?.hourly !== undefined ? String(chair.pricing.hourly) : "",
+      perServicePrice: chair.pricing?.perService !== undefined ? String(chair.pricing.perService) : "",
       description: chair.description || "",
       photo: photoUrl,
     });
@@ -172,12 +195,27 @@ export default function ChairsSpacePage() {
 
     const photoUrl = typeof form.photo === "string" ? form.photo : extractImageUrl(form.photo);
 
+    const resourcesArr = form.resources
+      .split(",")
+      .map((r) => r.trim())
+      .filter(Boolean);
+
+    const pricingPayload: Record<string, number> = {
+      daily: Number(form.pricePerDayInUSD) || 0,
+    };
+    if (form.hourlyPrice !== "") pricingPayload.hourly = Number(form.hourlyPrice) || 0;
+    if (form.perServicePrice !== "") pricingPayload.perService = Number(form.perServicePrice) || 0;
+
     const payload = {
       name: form.name.trim(),
+      workspaceType: form.workspaceType,
+      capacity: Math.max(1, Number(form.capacity) || 1),
+      resources: resourcesArr,
       description: form.description.trim(),
       photo: photoUrl,
       location: form.location.trim(),
       pricePerDayInUSD: Number(form.pricePerDayInUSD) || 0,
+      pricing: pricingPayload,
     };
 
     try {
@@ -337,6 +375,21 @@ export default function ChairsSpacePage() {
                     </p>
                   )}
                   <div className="pt-1.5 flex items-center gap-2 flex-wrap">
+                    <span className="px-2.5 py-0.5 bg-[#D99722]/10 text-[#D99722] border border-[#D99722]/20 text-[11px] font-medium rounded-md capitalize">
+                      {(chair.workspaceType || "chair").replace("_", " ")}
+                    </span>
+                    <span className="px-2.5 py-0.5 bg-muted text-muted-foreground text-[11px] rounded-md">
+                      Cap: {chair.capacity ?? 1}
+                    </span>
+                    {Array.isArray(chair.resources) &&
+                      chair.resources.map((res) => (
+                        <span
+                          key={res}
+                          className="px-2 py-0.5 bg-secondary border border-border text-muted-foreground text-[11px] rounded-md"
+                        >
+                          {res}
+                        </span>
+                      ))}
                     {chair.location && (
                       <span className="px-3 py-1 bg-secondary border border-border text-muted-foreground text-xs font-medium rounded-full">
                         {chair.location}
@@ -416,6 +469,51 @@ export default function ChairsSpacePage() {
               />
             </div>
 
+            {/* Field 1b: Workspace Type & Capacity */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground block">
+                  Workspace Type
+                </label>
+                <select
+                  value={form.workspaceType}
+                  onChange={(e) => setForm({ ...form, workspaceType: e.target.value })}
+                  className="w-full bg-background border border-input rounded-sm px-4 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring"
+                >
+                  <option value="chair">Chair</option>
+                  <option value="station">Station</option>
+                  <option value="private_room">Private Room</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground block">
+                  Capacity
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  value={form.capacity}
+                  onChange={(e) => setForm({ ...form, capacity: e.target.value })}
+                  className="w-full bg-background border border-input rounded-sm px-4 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring"
+                />
+              </div>
+            </div>
+
+            {/* Field 1c: Resources */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-foreground block">
+                Resources / Equipment <span className="text-muted-foreground font-normal">(comma-separated)</span>
+              </label>
+              <input
+                type="text"
+                value={form.resources}
+                onChange={(e) => setForm({ ...form, resources: e.target.value })}
+                placeholder="e.g. wash_basin, mirror, steamer"
+                className="w-full bg-background border border-input rounded-sm px-4 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
+              />
+            </div>
+
             {/* Field 2: Location in Salon */}
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-foreground block">
@@ -430,20 +528,50 @@ export default function ChairsSpacePage() {
               />
             </div>
 
-            {/* Field 3: Daily Rate ($ USD) */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground block">
-                Daily Rate ($ USD/day) <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                required
-                value={form.pricePerDayInUSD}
-                onChange={(e) => setForm({ ...form, pricePerDayInUSD: e.target.value })}
-                placeholder="e.g. 45.00"
-                className="w-full bg-background border border-input rounded-sm px-4 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
-              />
+            {/* Field 3: Daily Rate & Optional Pricing */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground block">
+                  Daily Rate ($/day) <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  required
+                  value={form.pricePerDayInUSD}
+                  onChange={(e) => setForm({ ...form, pricePerDayInUSD: e.target.value })}
+                  placeholder="45.00"
+                  className="w-full bg-background border border-input rounded-sm px-3 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground block">
+                  Hourly ($/hr)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min={0}
+                  value={form.hourlyPrice}
+                  onChange={(e) => setForm({ ...form, hourlyPrice: e.target.value })}
+                  placeholder="Optional"
+                  className="w-full bg-background border border-input rounded-sm px-3 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground block">
+                  Per Service ($)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min={0}
+                  value={form.perServicePrice}
+                  onChange={(e) => setForm({ ...form, perServicePrice: e.target.value })}
+                  placeholder="Optional"
+                  className="w-full bg-background border border-input rounded-sm px-3 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring"
+                />
+              </div>
             </div>
 
             {/* Field 4: Description */}

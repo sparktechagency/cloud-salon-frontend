@@ -213,8 +213,20 @@ export default function BusinessStaffPage() {
                   <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-amber-500/10 text-amber-600 capitalize">
                     {member.staffRole}
                   </span>
-                  <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-muted capitalize">
-                    {member.status}
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-xs font-medium ${
+                      member.status === "active"
+                        ? "bg-emerald-500/15 text-emerald-500 border border-emerald-500/30"
+                        : member.status === "invited"
+                          ? "bg-amber-500/15 text-amber-500 border border-amber-500/30"
+                          : "bg-red-500/15 text-red-500 border border-red-500/30"
+                    }`}
+                  >
+                    {member.status === "active"
+                      ? "Accepted (Active)"
+                      : member.status === "invited"
+                        ? "Pending Invite"
+                        : "Inactive"}
                   </span>
                   {!member.permissions?.canViewFinancials && (
                     <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] bg-slate-500/10 text-slate-600">
