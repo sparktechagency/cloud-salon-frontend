@@ -332,6 +332,32 @@ export default function BusinessStaffPage() {
                       Financials Restricted
                     </span>
                   )}
+                  {member.status === "invited" && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const token = getToken();
+                          const res = await fetch(`/api/v1/staff/${member._id}/resend`, {
+                            method: "POST",
+                            headers: { Authorization: `Bearer ${token}` },
+                          });
+                          const json = await res.json();
+                          if (!res.ok) {
+                            toast.error(json?.message || "Failed to resend invite");
+                            return;
+                          }
+                          toast.success("Invitation email resent!");
+                        } catch {
+                          toast.error("Failed to resend invite");
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-500/30 text-amber-600 text-xs font-medium hover:bg-amber-500/10"
+                      title="Resend invitation email"
+                    >
+                      Resend Invite
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => openConfigureModal(member)}

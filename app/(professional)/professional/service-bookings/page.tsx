@@ -190,6 +190,38 @@ function ProfessionalBookingsContent() {
   // Filter bookings based on activeTab
   const filteredBookings = appointments.filter((booking: any) => matchesTab(booking, activeTab));
 
+  const handleRescheduleResponse = async (
+    appointmentId: string,
+    action: "accept" | "reject",
+  ) => {
+    try {
+      setUpdatingId(appointmentId);
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("salon-token") || localStorage.getItem("token")
+          : "";
+      const res = await fetch(`/api/v1/appointments/${appointmentId}/reschedule-response`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ action }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast.error(json?.message || "Failed to respond to reschedule");
+        return;
+      }
+      toast.success(`Reschedule request ${action}ed!`);
+      refetch();
+    } catch {
+      toast.error("Failed to respond to reschedule");
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
   const handleOwnerApproval = async (
     appointmentId: string,
     action: "accept" | "reject",
@@ -812,6 +844,27 @@ function ProfessionalBookingsContent() {
                             >
                               Complete
                             </button>
+                          )}
+
+                          {booking.rescheduleRequest?.status === "pending" && (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleRescheduleResponse(booking._id, "accept")}
+                                disabled={isItemUpdating}
+                                className="px-2 py-1 rounded-md text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                Accept Reschedule
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRescheduleResponse(booking._id, "reject")}
+                                disabled={isItemUpdating}
+                                className="px-2 py-1 rounded-md text-xs font-medium border border-destructive/30 text-destructive hover:bg-destructive/10 transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                Decline Reschedule
+                              </button>
+                            </div>
                           )}
 
                           {booking.workspaceProposal?.status === "owner_review" && (

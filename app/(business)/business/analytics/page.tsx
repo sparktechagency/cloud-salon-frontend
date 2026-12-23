@@ -17,9 +17,9 @@ export default function BusinessAnalyticsPage() {
         const token = getToken();
         const headers = { Authorization: `Bearer ${token}` };
         const [ovRes, aptRes, rntRes] = await Promise.all([
-          fetch("/api/v1/analytics/overview/professional", { headers }),
-          fetch("/api/v1/appointments/me?limit=1", { headers }),
-          fetch("/api/v1/chair-rentals/my-rentals?limit=1", { headers }),
+          fetch("/api/v1/analytics/overview/salon", { headers }),
+          fetch("/api/v1/appointments/salon?limit=1", { headers }),
+          fetch("/api/v1/chair-rentals/my-rentals?as=salon&limit=1", { headers }),
         ]);
         const [ovJson, aptJson, rntJson] = await Promise.all([
           ovRes.json(),
@@ -71,10 +71,10 @@ export default function BusinessAnalyticsPage() {
         <div className="rounded-xl border bg-card p-5 space-y-1">
           <p className="text-xs text-muted-foreground flex items-center gap-1.5">
             <CalendarCheck className="w-4 h-4 text-[#D99722]" />
-            Total Appointments
+            Total Salon Bookings
           </p>
           <p className="text-3xl font-bold">
-            {overview?.totalAppointments ?? appointmentsCount}
+            {overview?.totalSalonBookings ?? appointmentsCount}
           </p>
         </div>
 
@@ -91,9 +91,14 @@ export default function BusinessAnalyticsPage() {
         <div className="rounded-xl border bg-card p-5 space-y-1">
           <p className="text-xs text-muted-foreground flex items-center gap-1.5">
             <Users className="w-4 h-4 text-blue-500" />
-            Active Services
+            This Month Salon Income
           </p>
-          <p className="text-3xl font-bold">{overview?.totalServices ?? 0}</p>
+          <p className="text-3xl font-bold">
+            ${Number(overview?.monthEarnings ?? 0).toFixed(2)}
+          </p>
+          <p className="text-[11px] text-muted-foreground">
+            Rentals: ${Number(overview?.monthRentalIncome ?? 0).toFixed(2)} • Placed Share: ${Number(overview?.monthOwnerShare ?? 0).toFixed(2)}
+          </p>
         </div>
       </div>
     </div>

@@ -32,6 +32,7 @@ interface Chair {
     perService?: number;
   };
   bufferMinutes?: number;
+  minBookingHours?: number;
   description?: string;
   photo?: string;
   location?: string;
@@ -76,6 +77,8 @@ export default function ChairsSpacePage() {
     hourlyPrice: "",
     perServicePrice: "",
     bufferMinutes: "5",
+    minBookingHours: "2",
+    status: "active",
     description: "",
     photo: "",
   });
@@ -160,6 +163,8 @@ export default function ChairsSpacePage() {
       hourlyPrice: "",
       perServicePrice: "",
       bufferMinutes: "5",
+      minBookingHours: "2",
+      status: "active",
       description: "",
       photo: "",
     });
@@ -181,6 +186,8 @@ export default function ChairsSpacePage() {
       hourlyPrice: chair.pricing?.hourly !== undefined ? String(chair.pricing.hourly) : "",
       perServicePrice: chair.pricing?.perService !== undefined ? String(chair.pricing.perService) : "",
       bufferMinutes: chair.bufferMinutes !== undefined ? String(chair.bufferMinutes) : "5",
+      minBookingHours: chair.minBookingHours !== undefined ? String(chair.minBookingHours) : "2",
+      status: chair.status || "active",
       description: chair.description || "",
       photo: photoUrl,
     });
@@ -221,6 +228,8 @@ export default function ChairsSpacePage() {
       pricePerDayInUSD: Number(form.pricePerDayInUSD) || 0,
       pricing: pricingPayload,
       bufferMinutes: Math.max(0, Number(form.bufferMinutes) || 0),
+      minBookingHours: Math.max(1, Number(form.minBookingHours) || 2),
+      ...(modalMode === "edit" ? { status: form.status } : {}),
     };
 
     try {
@@ -579,21 +588,53 @@ export default function ChairsSpacePage() {
               </div>
             </div>
 
-            {/* Field 3b: Cleaning / Service Buffer */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground block">
-                Cleaning / Service Buffer (minutes) <span className="text-muted-foreground font-normal">(e.g. 5 min station, 15 min private room)</span>
-              </label>
-              <input
-                type="number"
-                min={0}
-                max={120}
-                value={form.bufferMinutes}
-                onChange={(e) => setForm({ ...form, bufferMinutes: e.target.value })}
-                placeholder="5"
-                className="w-full bg-background border border-input rounded-sm px-3 py-2.5 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring"
-              />
+            {/* Field 3b: Cleaning / Service Buffer & Min Booking Hours */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground block">
+                  Cleaning / Service Buffer (minutes)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={120}
+                  value={form.bufferMinutes}
+                  onChange={(e) => setForm({ ...form, bufferMinutes: e.target.value })}
+                  placeholder="5"
+                  className="w-full bg-background border border-input rounded-sm px-3 py-2.5 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground block">
+                  Min Hourly Booking (hours)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={24}
+                  value={form.minBookingHours}
+                  onChange={(e) => setForm({ ...form, minBookingHours: e.target.value })}
+                  placeholder="2"
+                  className="w-full bg-background border border-input rounded-sm px-3 py-2.5 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring"
+                />
+              </div>
             </div>
+
+            {modalMode === "edit" && (
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground block">
+                  Workspace Status
+                </label>
+                <select
+                  value={form.status}
+                  onChange={(e) => setForm({ ...form, status: e.target.value })}
+                  className="w-full bg-background border border-input rounded-sm px-3 py-2.5 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring"
+                >
+                  <option value="active">Active</option>
+                  <option value="inactive">Out of Service (Inactive)</option>
+                </select>
+              </div>
+            )}
 
             {/* Field 4: Description */}
             <div className="space-y-1.5">
