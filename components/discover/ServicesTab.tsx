@@ -8,10 +8,25 @@ export default function ServicesTab() {
   const { data: categoriesRes, isLoading } = useGetAllCategoryQuery({});
 
   const apiCategories = Array.isArray(categoriesRes?.data) ? categoriesRes.data : [];
-  const categoriesList = apiCategories.map((cat: any, idx: number) => ({
+  const topCategories = apiCategories.filter((cat: any) => !cat.parentCategory);
+  const effectiveCategories = topCategories.length > 0 ? topCategories : apiCategories;
+  const subCategoriesMap = apiCategories.reduce((acc: Record<string, any[]>, cat: any) => {
+    const pId =
+      typeof cat.parentCategory === "object"
+        ? cat.parentCategory?._id
+        : cat.parentCategory;
+    if (pId) {
+      if (!acc[pId]) acc[pId] = [];
+      acc[pId].push(cat);
+    }
+    return acc;
+  }, {});
+
+  const categoriesList = effectiveCategories.map((cat: any, idx: number) => ({
     id: cat._id || cat.id || `cat-${idx}`,
     title: cat.name || cat.title || "Beauty Service",
     count: cat.totalServices !== undefined ? `${cat.totalServices}` : cat.count || "0",
+    subCategories: subCategoriesMap[cat._id] || [],
     img:
       cat.image ||
       cat.img ||
@@ -81,6 +96,18 @@ export default function ServicesTab() {
 
               {/* Category Card Footer */}
               <div className="p-4 space-y-3 bg-card flex-1 flex flex-col justify-between">
+                {cat.subCategories?.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {cat.subCategories.slice(0, 4).map((sub: any) => (
+                      <span
+                        key={sub._id}
+                        className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-accent text-foreground border border-border"
+                      >
+                        {sub.name}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 {cat.desc ? (
                   <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
                     {cat.desc}

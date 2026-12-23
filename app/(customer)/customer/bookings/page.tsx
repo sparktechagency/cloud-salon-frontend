@@ -177,20 +177,68 @@ function CustomerBookingsContent() {
     }
   };
 
-  const handleCancelAppointment = async (appointmentId: string) => {
-    if (!confirm("Are you sure you want to cancel this appointment?")) return;
+  const handleCancelAppointment = async (appointmentId: string, startsAt?: string, totalAmount?: number) => {
+    const startMs = startsAt ? new Date(startsAt).getTime() : 0;
+    const isAtLeast24h = startMs ? startMs - Date.now() >= 24 * 60 * 60 * 1000 : true;
+    const refundPct = isAtLeast24h ? 100 : 80;
+    const refundAmt =
+      typeof totalAmount === "number"
+        ? ((totalAmount * refundPct) / 100).toFixed(2)
+        : null;
+    const msg = isAtLeast24h
+      ? `Cancelling 24+ hours before the appointment qualifies for a 100% refund${refundAmt ? ` ($${refundAmt})` : ""}. Proceed?`
+      : `Cancelling within 24 hours incurs a 20% cancellation fee (80% refund${refundAmt ? `: $${refundAmt}` : ""}). Proceed?`;
+
+    if (!confirm(msg)) return;
     try {
       setIsCancelling(true);
       await updateStatus({
         id: appointmentId,
         data: { status: "cancelled" },
       }).unwrap();
-      toast.success("Appointment cancelled successfully.");
+      toast.success(
+        isAtLeast24h
+          ? "Appointment cancelled (100% refund initiated)."
+          : "Appointment cancelled (80% refund initiated, 20% fee applied).",
+      );
       setSelectedBookingId(null);
     } catch (err: any) {
       toast.error(err?.data?.message || "Failed to cancel appointment.");
     } finally {
       setIsCancelling(false);
+    }
+  };
+
+  const handleCustomerAlternative = async (
+    appointmentId: string,
+    action: "accept" | "reject",
+  ) => {
+    try {
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("salon-token") || localStorage.getItem("token")
+          : "";
+      const res = await fetch(`/api/v1/appointments/${appointmentId}/customer-alternative`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ action }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast.error(json?.message || "Failed to respond to alternative");
+        return;
+      }
+      toast.success(
+        action === "accept"
+          ? "Alternative accepted! Appointment is now confirmed."
+          : "Alternative declined. Full refund initiated.",
+      );
+      window.location.reload();
+    } catch {
+      toast.error("Failed to respond to alternative");
     }
   };
 
@@ -381,7 +429,26 @@ function CustomerBookingsContent() {
                   <span>View Details</span>
                 </button>
 
-                {/* Message Professional Button (Only when payment is paid) */}
+                    {/* Message Professional Button (Only when payment is paid) */}
+                {booking.workspaceProposal?.status === "alternative_proposed" && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleCustomerAlternative(booking.id, "accept")}
+                      className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                    >
+                      Accept Alternative
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCustomerAlternative(booking.id, "reject")}
+                      className="px-3 py-2 rounded-xl border border-destructive/30 text-destructive hover:bg-destructive/10 text-xs font-semibold cursor-pointer"
+                    >
+                      Decline
+                    </button>
+                  </div>
+                )}
+
                 {booking.paymentStatus?.toLowerCase() === "paid" && (
                   <button
                     type="button"
@@ -681,7 +748,13 @@ function CustomerBookingsContent() {
               {(activeDetail?.status === "pending" || activeDetail?.status === "confirmed") && (
                 <button
                   type="button"
-                  onClick={() => handleCancelAppointment(activeDetail._id || selectedBookingId)}
+                  onClick={() =>
+                    handleCancelAppointment(
+                      activeDetail._id || selectedBookingId,
+                      activeDetail.startsAt,
+                      activeDetail.pricing?.total,
+                    )
+                  }
                   disabled={isCancelling}
                   className="w-full sm:w-auto px-4 py-2 rounded-xl border border-destructive/30 bg-destructive/10 hover:bg-destructive/20 text-destructive text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
                 >

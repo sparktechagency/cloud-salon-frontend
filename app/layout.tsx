@@ -30,7 +30,10 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${manrope.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-background text-foreground font-sans selection:bg-[#D99722]/20 selection:text-[#D99722]">
+      <body
+        suppressHydrationWarning
+        className="min-h-full flex flex-col bg-background text-foreground font-sans selection:bg-[#D99722]/20 selection:text-[#D99722]"
+      >
         <ThemeProvider
           attribute="class"
           defaultTheme="system"

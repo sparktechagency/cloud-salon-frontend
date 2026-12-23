@@ -64,9 +64,11 @@ export default function SalonsTab() {
     category: item.businessType || "Beauty & Spa",
     rating: item.avgRating || 5.0,
     reviews: item.totalReviews || 0,
-    location: item.address
-      ? `${item.address.line1 ? item.address.line1 + ", " : ""}${item.address.city || ""}`
-      : "Dhaka, Bangladesh",
+    location: item.approximateAddress
+      ? item.approximateAddress
+      : item.address
+        ? `${item.address.city || ""}${item.address.state ? ", " + item.address.state : ""}`.trim()
+        : "Approximate area",
     city: item.address?.city || "Dhaka",
     price: "from $50",
     badge: item.status === "active" ? "Open Today" : "Verified",

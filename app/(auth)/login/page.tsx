@@ -75,18 +75,20 @@ function LoginFormContent() {
 
       const role = String(rawRole).toLowerCase().trim();
 
-      // Only customer (or user), professional, and business (salon owner) roles are allowed.
-      // Super admin or any other role throws an error and is blocked.
+      // Customer, Professional, Salon Owner, Salon Manager, Receptionist, and Salon Employee are allowed.
+      // Super admin or Admin are blocked from the public website login.
       const isCustomer = role === "customer" || role === "user";
-      const isProfessional = role === "professional";
+      const isProfessional = role === "professional" || role === "salon_employee";
       const isBusiness =
         role === "business" ||
         role === "salon_owner" ||
         role === "salonowner" ||
-        role === "salon-owner";
+        role === "salon-owner" ||
+        role === "salon_manager" ||
+        role === "receptionist";
 
       if (!isCustomer && !isProfessional && !isBusiness) {
-        throw new Error("Access denied. Only Customer, Professional, and Salon Owner accounts can log in here. Super Admin and unauthorized roles are not permitted.");
+        throw new Error("Access denied. Only Customer, Professional, Salon Owner, and Salon Staff accounts can log in here.");
       }
 
       if (tokenData) {
@@ -126,7 +128,9 @@ function LoginFormContent() {
 
       // Check role & determine destination path
       let targetPath = "/customer/overview";
-      if (isProfessional || isBusiness) {
+      if (isBusiness) {
+        targetPath = "/business/dashboard";
+      } else if (isProfessional) {
         targetPath = "/professional/dashboard";
       } else if (isCustomer) {
         if (redirectParam) {
@@ -155,32 +159,14 @@ function LoginFormContent() {
     : "/register";
 
   return (
-    <div className="max-w-md mx-auto w-full space-y-6">
-      <div className="space-y-3">
-        {/* <Link href="/" className="inline-block group">
-          <Image
-            src="/icons/Light_Mode.png"
-            alt="Cloud Salon Logo"
-            width={160}
-            height={44}
-            className="h-10 w-auto object-contain block dark:hidden transition-transform group-hover:scale-102"
-          />
-          <Image
-            src="/icons/Dark_Mode.png"
-            alt="Cloud Salon Logo"
-            width={160}
-            height={44}
-            className="h-10 w-auto object-contain hidden dark:block transition-transform group-hover:scale-102"
-          />
-        </Link> */}
-        <div className="space-y-1">
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
-            Welcome back
-          </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground">
-            Log in to manage appointments, workspaces, or book your next service.
-          </p>
-        </div>
+    <div className="max-w-md mx-auto w-full space-y-5">
+      <div className="space-y-1">
+        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+          Welcome back
+        </h1>
+        <p className="text-xs sm:text-sm text-muted-foreground">
+          Log in to manage appointments, workspaces, or book your next service.
+        </p>
       </div>
 
       {/* Form */}
@@ -197,6 +183,7 @@ function LoginFormContent() {
             <input
               type="email"
               placeholder="you@example.com"
+              suppressHydrationWarning
               {...register("email")}
               className={`w-full pl-10 pr-3.5 py-3 rounded-xl border text-sm transition-all focus:outline-none focus:ring-2 ${
                 errors.email

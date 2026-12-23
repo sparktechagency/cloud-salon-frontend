@@ -117,6 +117,23 @@ function ProfessionalBookingsContent() {
   const [alternativeWorkspaces, setAlternativeWorkspaces] = useState<any[]>([]);
   const [selectedAppointment, setSelectedAppointment] = useState<any | null>(null);
   const [messagingCustomerId, setMessagingCustomerId] = useState<string | null>(null);
+  const [walkInOpen, setWalkInOpen] = useState(false);
+  const [walkInSubmitting, setWalkInSubmitting] = useState(false);
+  const [walkInOptions, setWalkInOptions] = useState<{
+    staff: any[];
+    services: any[];
+    chairs: any[];
+  }>({ staff: [], services: [], chairs: [] });
+  const [walkInForm, setWalkInForm] = useState({
+    customerName: "",
+    customerEmail: "",
+    customerPhone: "",
+    professional: "",
+    serviceId: "",
+    chair: "",
+    startsAt: "",
+    notes: "",
+  });
   const [confirmActionModal, setConfirmActionModal] = useState<{
     isOpen: boolean;
     appointmentId: string | null;
@@ -173,7 +190,46 @@ function ProfessionalBookingsContent() {
   // Filter bookings based on activeTab
   const filteredBookings = appointments.filter((booking: any) => matchesTab(booking, activeTab));
 
-  const handleStatusChange = async (id: string, newStatus: "confirmed" | "cancelled") => {
+  const handleOwnerApproval = async (
+    appointmentId: string,
+    action: "accept" | "reject",
+  ) => {
+    try {
+      setUpdatingId(appointmentId);
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("salon-token") || localStorage.getItem("token")
+          : "";
+      const res = await fetch(`/api/v1/appointments/${appointmentId}/owner-approval`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ action }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast.error(json?.message || "Failed to submit owner decision");
+        return;
+      }
+      toast.success(
+        action === "accept"
+          ? "Alternative workspace proposed to customer!"
+          : "Booking rejected and full refund initiated.",
+      );
+      refetch();
+    } catch {
+      toast.error("Failed to submit owner decision");
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const handleStatusChange = async (
+    id: string,
+    newStatus: "confirmed" | "cancelled" | "checked_in" | "completed" | "no_show",
+  ) => {
     try {
       setUpdatingId(id);
       await updateStatus({
@@ -315,10 +371,95 @@ function ProfessionalBookingsContent() {
     }
   };
 
+  const openWalkInModal = async () => {
+    setWalkInOpen(true);
+    const nowLocal = new Date(Date.now() + 15 * 60_000);
+    const isoLocal = new Date(nowLocal.getTime() - nowLocal.getTimezoneOffset() * 60_000)
+      .toISOString()
+      .slice(0, 16);
+    setWalkInForm((prev) => ({ ...prev, startsAt: prev.startsAt || isoLocal }));
+    try {
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("salon-token") || localStorage.getItem("token")
+          : "";
+      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+      const [staffRes, srvRes, chairRes] = await Promise.all([
+        fetch("/api/v1/staff/my-salon", { headers }).catch(() => null),
+        fetch("/api/v1/services/my-services", { headers }).catch(() => null),
+        fetch("/api/v1/chairs/my-chairs", { headers }).catch(() => null),
+      ]);
+      const staffJson = staffRes?.ok ? await staffRes.json() : null;
+      const srvJson = srvRes?.ok ? await srvRes.json() : null;
+      const chairJson = chairRes?.ok ? await chairRes.json() : null;
+      const staffList = Array.isArray(staffJson?.data)
+        ? staffJson.data.filter((s: any) => s.user?._id)
+        : [];
+      const srvList = Array.isArray(srvJson?.data) ? srvJson.data : [];
+      const chairList = Array.isArray(chairJson?.data) ? chairJson.data : [];
+      setWalkInOptions({ staff: staffList, services: srvList, chairs: chairList });
+      setWalkInForm((prev) => ({
+        ...prev,
+        professional: prev.professional || staffList[0]?.user?._id || "",
+        serviceId: prev.serviceId || srvList[0]?._id || "",
+      }));
+    } catch {
+      // ignore optional preload failure
+    }
+  };
+
+  const handleCreateWalkIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!walkInForm.professional || !walkInForm.serviceId || !walkInForm.startsAt) {
+      toast.error("Please select a professional, service, and date/time");
+      return;
+    }
+    setWalkInSubmitting(true);
+    try {
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("salon-token") || localStorage.getItem("token")
+          : "";
+      const res = await fetch("/api/v1/appointments/walk-in", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          customerName: walkInForm.customerName.trim() || "Walk-In Guest",
+          ...(walkInForm.customerEmail.trim()
+            ? { customerEmail: walkInForm.customerEmail.trim() }
+            : {}),
+          ...(walkInForm.customerPhone.trim()
+            ? { customerPhone: walkInForm.customerPhone.trim() }
+            : {}),
+          professional: walkInForm.professional,
+          ...(walkInForm.chair ? { chair: walkInForm.chair } : {}),
+          services: [walkInForm.serviceId],
+          startsAt: new Date(walkInForm.startsAt).toISOString(),
+          notes: walkInForm.notes.trim() || "Walk-in / phone booking",
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast.error(json?.message || "Failed to create walk-in booking");
+        return;
+      }
+      toast.success("Walk-in booking created!");
+      setWalkInOpen(false);
+      refetch();
+    } catch {
+      toast.error("Failed to create walk-in booking");
+    } finally {
+      setWalkInSubmitting(false);
+    }
+  };
+
   return (
     <div className="space-y-6 pb-16">
       {/* Header Section */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
           <h1 className="font-extrabold text-3xl sm:text-4xl text-foreground tracking-tight">
             Bookings
@@ -327,15 +468,24 @@ function ProfessionalBookingsContent() {
             Manage client appointments and update booking statuses
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => refetch()}
-          disabled={isFetching}
-          className="px-3 py-1.5 rounded-lg border border-border bg-card hover:bg-accent text-xs font-semibold text-foreground flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? "animate-spin" : ""}`} />
-          <span>Refresh</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={openWalkInModal}
+            className="px-3.5 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <span>+ Walk-In / Phone Booking</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => refetch()}
+            disabled={isFetching}
+            className="px-3 py-1.5 rounded-lg border border-border bg-card hover:bg-accent text-xs font-semibold text-foreground flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? "animate-spin" : ""}`} />
+            <span>Refresh</span>
+          </button>
+        </div>
       </div>
 
       {/* Tabs Bar */}
@@ -620,19 +770,69 @@ function ProfessionalBookingsContent() {
                           )}
 
                           {statusNormalized === "confirmed" && (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleStatusChange(booking._id, "checked_in")}
+                                disabled={isItemUpdating}
+                                className="px-2 py-1 rounded-md text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                Check In
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleStatusChange(booking._id, "no_show")}
+                                disabled={isItemUpdating}
+                                className="px-2 py-1 rounded-md text-xs font-medium border border-amber-500/40 text-amber-600 hover:bg-amber-500/10 transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                No Show
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openConfirmModal(booking, "cancelled")}
+                                disabled={isItemUpdating}
+                                className="px-2 py-1 rounded-md text-xs font-medium border border-destructive/30 text-destructive hover:bg-destructive/10 flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                {isItemUpdating ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <XCircle className="w-3.5 h-3.5" />
+                                )}
+                                <span>Cancel</span>
+                              </button>
+                            </div>
+                          )}
+
+                          {statusNormalized === "checked_in" && (
                             <button
                               type="button"
-                              onClick={() => openConfirmModal(booking, "cancelled")}
+                              onClick={() => handleStatusChange(booking._id, "completed")}
                               disabled={isItemUpdating}
-                              className="px-2 py-1 rounded-md text-xs font-medium border border-destructive/30 text-destructive hover:bg-destructive/10 flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                              className="px-2.5 py-1 rounded-md text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer disabled:opacity-50"
                             >
-                              {isItemUpdating ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <XCircle className="w-3.5 h-3.5" />
-                              )}
-                              <span>Cancel</span>
+                              Complete
                             </button>
+                          )}
+
+                          {booking.workspaceProposal?.status === "owner_review" && (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleOwnerApproval(booking._id, "accept")}
+                                disabled={isItemUpdating}
+                                className="px-2 py-1 rounded-md text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                Owner Approve Alt
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleOwnerApproval(booking._id, "reject")}
+                                disabled={isItemUpdating}
+                                className="px-2 py-1 rounded-md text-xs font-medium border border-destructive/30 text-destructive hover:bg-destructive/10 transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                Owner Reject
+                              </button>
+                            </div>
                           )}
                         </div>
                       </div>
@@ -1258,6 +1458,115 @@ function ProfessionalBookingsContent() {
           >
             Next
           </button>
+        </div>
+      )}
+      {walkInOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-card border border-border rounded-2xl max-w-lg w-full p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h2 className="text-lg font-bold">New Walk-In / Phone Booking</h2>
+              <button
+                type="button"
+                onClick={() => setWalkInOpen(false)}
+                className="p-1 rounded-lg hover:bg-accent"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateWalkIn} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  required
+                  placeholder="Customer Name"
+                  value={walkInForm.customerName}
+                  onChange={(e) => setWalkInForm({ ...walkInForm, customerName: e.target.value })}
+                  className="rounded-lg border border-input bg-background px-3 py-2 text-sm"
+                />
+                <input
+                  type="email"
+                  placeholder="Customer Email (optional)"
+                  value={walkInForm.customerEmail}
+                  onChange={(e) => setWalkInForm({ ...walkInForm, customerEmail: e.target.value })}
+                  className="rounded-lg border border-input bg-background px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <select
+                  required
+                  value={walkInForm.professional}
+                  onChange={(e) => setWalkInForm({ ...walkInForm, professional: e.target.value })}
+                  className="rounded-lg border border-input bg-background px-3 py-2 text-sm"
+                >
+                  <option value="">Select Professional / Staff</option>
+                  {walkInOptions.staff.map((st: any) => (
+                    <option key={st._id} value={st.user?._id}>
+                      {st.user?.firstName
+                        ? `${st.user.firstName} ${st.user.lastName || ""}`
+                        : st.email}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  required
+                  value={walkInForm.serviceId}
+                  onChange={(e) => setWalkInForm({ ...walkInForm, serviceId: e.target.value })}
+                  className="rounded-lg border border-input bg-background px-3 py-2 text-sm"
+                >
+                  <option value="">Select Service</option>
+                  {walkInOptions.services.map((srv: any) => (
+                    <option key={srv._id} value={srv._id}>
+                      {srv.name} (${srv.priceInUSD})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <select
+                  value={walkInForm.chair}
+                  onChange={(e) => setWalkInForm({ ...walkInForm, chair: e.target.value })}
+                  className="rounded-lg border border-input bg-background px-3 py-2 text-sm"
+                >
+                  <option value="">Auto / Assigned Station</option>
+                  {walkInOptions.chairs.map((c: any) => (
+                    <option key={c._id} value={c._id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="datetime-local"
+                  required
+                  value={walkInForm.startsAt}
+                  onChange={(e) => setWalkInForm({ ...walkInForm, startsAt: e.target.value })}
+                  className="rounded-lg border border-input bg-background px-3 py-2 text-sm"
+                />
+              </div>
+              <input
+                type="text"
+                placeholder="Notes (optional)"
+                value={walkInForm.notes}
+                onChange={(e) => setWalkInForm({ ...walkInForm, notes: e.target.value })}
+                className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
+              />
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setWalkInOpen(false)}
+                  className="px-4 py-2 rounded-lg border text-xs font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={walkInSubmitting}
+                  className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold disabled:opacity-60"
+                >
+                  {walkInSubmitting ? "Booking..." : "Create Walk-In Booking"}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

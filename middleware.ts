@@ -28,7 +28,11 @@ const decodeJwt = (token: string) => {
 const ROLE_DASHBOARDS: Record<string, string> = {
   customer: '/customer/overview',
   professional: '/professional/dashboard',
-  business: '/professional/dashboard',
+  salon_employee: '/professional/dashboard',
+  business: '/business/dashboard',
+  salon_owner: '/business/dashboard',
+  salon_manager: '/business/dashboard',
+  receptionist: '/business/dashboard',
 };
 
 const getDashboardByRole = (role?: string) => {

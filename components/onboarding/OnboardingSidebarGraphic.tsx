@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { Building2 } from "lucide-react";
 
 export default function OnboardingSidebarGraphic() {
   return (
@@ -14,8 +15,8 @@ export default function OnboardingSidebarGraphic() {
       />
       <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-black/20 flex flex-col justify-between p-12 text-white">
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-white/20 backdrop-blur-md flex items-center justify-center font-bold text-sm">
-            ✨
+          <div className="w-8 h-8 rounded-lg bg-white/20 backdrop-blur-md flex items-center justify-center">
+            <Building2 className="w-4 h-4 text-white" />
           </div>
           <span className="font-bold tracking-wider text-sm uppercase">
             Salon Website Portal

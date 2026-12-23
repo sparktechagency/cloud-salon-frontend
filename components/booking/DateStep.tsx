@@ -19,6 +19,7 @@ interface DateStepProps {
   endDate?: string;
   professionalName?: string;
   availability?: AvailabilityDay[];
+  allowSameDay?: boolean;
 }
 
 export default function DateStep({
@@ -29,6 +30,7 @@ export default function DateStep({
   endDate,
   professionalName = "Specialist",
   availability = [],
+  allowSameDay = false,
 }: DateStepProps) {
   const today = new Date();
   const formatLocalYYYYMMDD = (d: Date) => {
@@ -39,7 +41,7 @@ export default function DateStep({
   };
   const todayStr = formatLocalYYYYMMDD(today);
   const minAdvanceDate = new Date(today.getTime() + 24 * 60 * 60 * 1000);
-  const minBookingDateStr = formatLocalYYYYMMDD(minAdvanceDate);
+  const minBookingDateStr = allowSameDay ? todayStr : formatLocalYYYYMMDD(minAdvanceDate);
 
   // Format helper for YYYY-MM-DD
   const formatYYYYMMDD = (dStr?: string) => {

@@ -181,6 +181,14 @@ export default function BusinessProfileView() {
     website: "",
     instagram: "",
     bufferMinutes: 0,
+    dateOverrides: [] as Array<{
+      date: string;
+      isClosed: boolean;
+      openTime: string;
+      closeTime: string;
+      reason: string;
+    }>,
+    breaks: [] as Array<{ day: string; startTime: string; endTime: string }>,
     availability: [
       { day: "Monday", openTime: "09:00", closeTime: "19:00", isAvailable: true },
       { day: "Tuesday", openTime: "09:00", closeTime: "19:00", isAvailable: true },
@@ -224,6 +232,8 @@ export default function BusinessProfileView() {
         website: salonData.website || "",
         instagram: salonData.instagram || "",
         bufferMinutes: Number(salonData.bufferMinutes) || 0,
+        dateOverrides: Array.isArray(salonData.dateOverrides) ? salonData.dateOverrides : [],
+        breaks: Array.isArray(salonData.breaks) ? salonData.breaks : [],
         availability: Array.isArray(salonData.availability) && salonData.availability.length > 0
           ? salonData.availability
           : [
@@ -429,6 +439,8 @@ export default function BusinessProfileView() {
         website: formData.website.trim() || "https://www.luxeglow.com",
         instagram: formData.instagram.trim() || "@luxeglowstudio",
         bufferMinutes: Math.max(0, Number(formData.bufferMinutes) || 0),
+        dateOverrides: formData.dateOverrides,
+        breaks: formData.breaks,
         availability: formData.availability,
         address: {
           line1: formData.address.line1.trim() || "Dhaka, Bangladesh",
@@ -1198,6 +1210,204 @@ export default function BusinessProfileView() {
             />
           </div>
 
+          {/* Specific-Date Opening Hour Overrides */}
+          <div className="pt-4 border-t border-border space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">
+                  Specific-Date Overrides &amp; Holidays
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Override opening hours or close the salon for specific dates.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    dateOverrides: [
+                      ...prev.dateOverrides,
+                      {
+                        date: new Date().toISOString().slice(0, 10),
+                        isClosed: false,
+                        openTime: "10:00",
+                        closeTime: "16:00",
+                        reason: "",
+                      },
+                    ],
+                  }))
+                }
+                className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-border hover:bg-accent"
+              >
+                + Add Date Override
+              </button>
+            </div>
+            {formData.dateOverrides.map((ov, idx) => (
+              <div
+                key={idx}
+                className="grid grid-cols-1 sm:grid-cols-6 gap-2 items-center p-3 rounded-xl border border-border bg-accent/20"
+              >
+                <input
+                  type="date"
+                  value={ov.date}
+                  onChange={(e) => {
+                    const next = [...formData.dateOverrides];
+                    next[idx] = { ...next[idx], date: e.target.value };
+                    setFormData({ ...formData, dateOverrides: next });
+                  }}
+                  className="bg-background border border-border rounded-lg px-2 py-1.5 text-xs"
+                />
+                <label className="flex items-center gap-1.5 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={ov.isClosed}
+                    onChange={(e) => {
+                      const next = [...formData.dateOverrides];
+                      next[idx] = { ...next[idx], isClosed: e.target.checked };
+                      setFormData({ ...formData, dateOverrides: next });
+                    }}
+                  />
+                  Closed
+                </label>
+                {!ov.isClosed ? (
+                  <>
+                    <input
+                      type="time"
+                      value={ov.openTime || "10:00"}
+                      onChange={(e) => {
+                        const next = [...formData.dateOverrides];
+                        next[idx] = { ...next[idx], openTime: e.target.value };
+                        setFormData({ ...formData, dateOverrides: next });
+                      }}
+                      className="bg-background border border-border rounded-lg px-2 py-1.5 text-xs"
+                    />
+                    <input
+                      type="time"
+                      value={ov.closeTime || "16:00"}
+                      onChange={(e) => {
+                        const next = [...formData.dateOverrides];
+                        next[idx] = { ...next[idx], closeTime: e.target.value };
+                        setFormData({ ...formData, dateOverrides: next });
+                      }}
+                      className="bg-background border border-border rounded-lg px-2 py-1.5 text-xs"
+                    />
+                  </>
+                ) : (
+                  <span className="sm:col-span-2 text-xs text-muted-foreground italic">
+                    Closed all day
+                  </span>
+                )}
+                <input
+                  type="text"
+                  placeholder="Reason (e.g. Holiday)"
+                  value={ov.reason || ""}
+                  onChange={(e) => {
+                    const next = [...formData.dateOverrides];
+                    next[idx] = { ...next[idx], reason: e.target.value };
+                    setFormData({ ...formData, dateOverrides: next });
+                  }}
+                  className="bg-background border border-border rounded-lg px-2 py-1.5 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormData({
+                      ...formData,
+                      dateOverrides: formData.dateOverrides.filter((_, i) => i !== idx),
+                    })
+                  }
+                  className="text-xs text-destructive hover:underline justify-self-end"
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+
+          {/* Salon Daily Breaks */}
+          <div className="pt-4 border-t border-border space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">Salon Breaks</h3>
+                <p className="text-xs text-muted-foreground">
+                  Block recurring break times (e.g. lunch) from bookings.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    breaks: [
+                      ...prev.breaks,
+                      { day: "Monday", startTime: "13:00", endTime: "14:00" },
+                    ],
+                  }))
+                }
+                className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-border hover:bg-accent"
+              >
+                + Add Break
+              </button>
+            </div>
+            {formData.breaks.map((brk, idx) => (
+              <div
+                key={idx}
+                className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-center p-3 rounded-xl border border-border bg-accent/20"
+              >
+                <select
+                  value={brk.day}
+                  onChange={(e) => {
+                    const next = [...formData.breaks];
+                    next[idx] = { ...next[idx], day: e.target.value };
+                    setFormData({ ...formData, breaks: next });
+                  }}
+                  className="bg-background border border-border rounded-lg px-2 py-1.5 text-xs"
+                >
+                  {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map(
+                    (d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ),
+                  )}
+                </select>
+                <input
+                  type="time"
+                  value={brk.startTime}
+                  onChange={(e) => {
+                    const next = [...formData.breaks];
+                    next[idx] = { ...next[idx], startTime: e.target.value };
+                    setFormData({ ...formData, breaks: next });
+                  }}
+                  className="bg-background border border-border rounded-lg px-2 py-1.5 text-xs"
+                />
+                <input
+                  type="time"
+                  value={brk.endTime}
+                  onChange={(e) => {
+                    const next = [...formData.breaks];
+                    next[idx] = { ...next[idx], endTime: e.target.value };
+                    setFormData({ ...formData, breaks: next });
+                  }}
+                  className="bg-background border border-border rounded-lg px-2 py-1.5 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormData({
+                      ...formData,
+                      breaks: formData.breaks.filter((_, i) => i !== idx),
+                    })
+                  }
+                  className="text-xs text-destructive hover:underline justify-self-end"
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+
           <div className="pt-5 border-t border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <p className="text-xs text-muted-foreground flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
@@ -1340,6 +1550,204 @@ export default function BusinessProfileView() {
             />
           </div>
 
+          {/* Specific-Date Opening Hour Overrides */}
+          <div className="pt-4 border-t border-border space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">
+                  Specific-Date Overrides &amp; Holidays
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Override opening hours or close the salon for specific dates.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    dateOverrides: [
+                      ...prev.dateOverrides,
+                      {
+                        date: new Date().toISOString().slice(0, 10),
+                        isClosed: false,
+                        openTime: "10:00",
+                        closeTime: "16:00",
+                        reason: "",
+                      },
+                    ],
+                  }))
+                }
+                className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-border hover:bg-accent"
+              >
+                + Add Date Override
+              </button>
+            </div>
+            {formData.dateOverrides.map((ov, idx) => (
+              <div
+                key={idx}
+                className="grid grid-cols-1 sm:grid-cols-6 gap-2 items-center p-3 rounded-xl border border-border bg-accent/20"
+              >
+                <input
+                  type="date"
+                  value={ov.date}
+                  onChange={(e) => {
+                    const next = [...formData.dateOverrides];
+                    next[idx] = { ...next[idx], date: e.target.value };
+                    setFormData({ ...formData, dateOverrides: next });
+                  }}
+                  className="bg-background border border-border rounded-lg px-2 py-1.5 text-xs"
+                />
+                <label className="flex items-center gap-1.5 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={ov.isClosed}
+                    onChange={(e) => {
+                      const next = [...formData.dateOverrides];
+                      next[idx] = { ...next[idx], isClosed: e.target.checked };
+                      setFormData({ ...formData, dateOverrides: next });
+                    }}
+                  />
+                  Closed
+                </label>
+                {!ov.isClosed ? (
+                  <>
+                    <input
+                      type="time"
+                      value={ov.openTime || "10:00"}
+                      onChange={(e) => {
+                        const next = [...formData.dateOverrides];
+                        next[idx] = { ...next[idx], openTime: e.target.value };
+                        setFormData({ ...formData, dateOverrides: next });
+                      }}
+                      className="bg-background border border-border rounded-lg px-2 py-1.5 text-xs"
+                    />
+                    <input
+                      type="time"
+                      value={ov.closeTime || "16:00"}
+                      onChange={(e) => {
+                        const next = [...formData.dateOverrides];
+                        next[idx] = { ...next[idx], closeTime: e.target.value };
+                        setFormData({ ...formData, dateOverrides: next });
+                      }}
+                      className="bg-background border border-border rounded-lg px-2 py-1.5 text-xs"
+                    />
+                  </>
+                ) : (
+                  <span className="sm:col-span-2 text-xs text-muted-foreground italic">
+                    Closed all day
+                  </span>
+                )}
+                <input
+                  type="text"
+                  placeholder="Reason (e.g. Holiday)"
+                  value={ov.reason || ""}
+                  onChange={(e) => {
+                    const next = [...formData.dateOverrides];
+                    next[idx] = { ...next[idx], reason: e.target.value };
+                    setFormData({ ...formData, dateOverrides: next });
+                  }}
+                  className="bg-background border border-border rounded-lg px-2 py-1.5 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormData({
+                      ...formData,
+                      dateOverrides: formData.dateOverrides.filter((_, i) => i !== idx),
+                    })
+                  }
+                  className="text-xs text-destructive hover:underline justify-self-end"
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+
+          {/* Salon Daily Breaks */}
+          <div className="pt-4 border-t border-border space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">Salon Breaks</h3>
+                <p className="text-xs text-muted-foreground">
+                  Block recurring break times (e.g. lunch) from bookings.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    breaks: [
+                      ...prev.breaks,
+                      { day: "Monday", startTime: "13:00", endTime: "14:00" },
+                    ],
+                  }))
+                }
+                className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-border hover:bg-accent"
+              >
+                + Add Break
+              </button>
+            </div>
+            {formData.breaks.map((brk, idx) => (
+              <div
+                key={idx}
+                className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-center p-3 rounded-xl border border-border bg-accent/20"
+              >
+                <select
+                  value={brk.day}
+                  onChange={(e) => {
+                    const next = [...formData.breaks];
+                    next[idx] = { ...next[idx], day: e.target.value };
+                    setFormData({ ...formData, breaks: next });
+                  }}
+                  className="bg-background border border-border rounded-lg px-2 py-1.5 text-xs"
+                >
+                  {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map(
+                    (d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ),
+                  )}
+                </select>
+                <input
+                  type="time"
+                  value={brk.startTime}
+                  onChange={(e) => {
+                    const next = [...formData.breaks];
+                    next[idx] = { ...next[idx], startTime: e.target.value };
+                    setFormData({ ...formData, breaks: next });
+                  }}
+                  className="bg-background border border-border rounded-lg px-2 py-1.5 text-xs"
+                />
+                <input
+                  type="time"
+                  value={brk.endTime}
+                  onChange={(e) => {
+                    const next = [...formData.breaks];
+                    next[idx] = { ...next[idx], endTime: e.target.value };
+                    setFormData({ ...formData, breaks: next });
+                  }}
+                  className="bg-background border border-border rounded-lg px-2 py-1.5 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormData({
+                      ...formData,
+                      breaks: formData.breaks.filter((_, i) => i !== idx),
+                    })
+                  }
+                  className="text-xs text-destructive hover:underline justify-self-end"
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+
           <div className="pt-5 border-t border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <p className="text-xs text-muted-foreground flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5 text-primary shrink-0" />
@@ -1451,6 +1859,204 @@ export default function BusinessProfileView() {
               }
               className="w-28 rounded-lg border border-input bg-background px-3 py-1.5 text-sm"
             />
+          </div>
+
+          {/* Specific-Date Opening Hour Overrides */}
+          <div className="pt-4 border-t border-border space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">
+                  Specific-Date Overrides &amp; Holidays
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Override opening hours or close the salon for specific dates.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    dateOverrides: [
+                      ...prev.dateOverrides,
+                      {
+                        date: new Date().toISOString().slice(0, 10),
+                        isClosed: false,
+                        openTime: "10:00",
+                        closeTime: "16:00",
+                        reason: "",
+                      },
+                    ],
+                  }))
+                }
+                className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-border hover:bg-accent"
+              >
+                + Add Date Override
+              </button>
+            </div>
+            {formData.dateOverrides.map((ov, idx) => (
+              <div
+                key={idx}
+                className="grid grid-cols-1 sm:grid-cols-6 gap-2 items-center p-3 rounded-xl border border-border bg-accent/20"
+              >
+                <input
+                  type="date"
+                  value={ov.date}
+                  onChange={(e) => {
+                    const next = [...formData.dateOverrides];
+                    next[idx] = { ...next[idx], date: e.target.value };
+                    setFormData({ ...formData, dateOverrides: next });
+                  }}
+                  className="bg-background border border-border rounded-lg px-2 py-1.5 text-xs"
+                />
+                <label className="flex items-center gap-1.5 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={ov.isClosed}
+                    onChange={(e) => {
+                      const next = [...formData.dateOverrides];
+                      next[idx] = { ...next[idx], isClosed: e.target.checked };
+                      setFormData({ ...formData, dateOverrides: next });
+                    }}
+                  />
+                  Closed
+                </label>
+                {!ov.isClosed ? (
+                  <>
+                    <input
+                      type="time"
+                      value={ov.openTime || "10:00"}
+                      onChange={(e) => {
+                        const next = [...formData.dateOverrides];
+                        next[idx] = { ...next[idx], openTime: e.target.value };
+                        setFormData({ ...formData, dateOverrides: next });
+                      }}
+                      className="bg-background border border-border rounded-lg px-2 py-1.5 text-xs"
+                    />
+                    <input
+                      type="time"
+                      value={ov.closeTime || "16:00"}
+                      onChange={(e) => {
+                        const next = [...formData.dateOverrides];
+                        next[idx] = { ...next[idx], closeTime: e.target.value };
+                        setFormData({ ...formData, dateOverrides: next });
+                      }}
+                      className="bg-background border border-border rounded-lg px-2 py-1.5 text-xs"
+                    />
+                  </>
+                ) : (
+                  <span className="sm:col-span-2 text-xs text-muted-foreground italic">
+                    Closed all day
+                  </span>
+                )}
+                <input
+                  type="text"
+                  placeholder="Reason (e.g. Holiday)"
+                  value={ov.reason || ""}
+                  onChange={(e) => {
+                    const next = [...formData.dateOverrides];
+                    next[idx] = { ...next[idx], reason: e.target.value };
+                    setFormData({ ...formData, dateOverrides: next });
+                  }}
+                  className="bg-background border border-border rounded-lg px-2 py-1.5 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormData({
+                      ...formData,
+                      dateOverrides: formData.dateOverrides.filter((_, i) => i !== idx),
+                    })
+                  }
+                  className="text-xs text-destructive hover:underline justify-self-end"
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+
+          {/* Salon Daily Breaks */}
+          <div className="pt-4 border-t border-border space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">Salon Breaks</h3>
+                <p className="text-xs text-muted-foreground">
+                  Block recurring break times (e.g. lunch) from bookings.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    breaks: [
+                      ...prev.breaks,
+                      { day: "Monday", startTime: "13:00", endTime: "14:00" },
+                    ],
+                  }))
+                }
+                className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-border hover:bg-accent"
+              >
+                + Add Break
+              </button>
+            </div>
+            {formData.breaks.map((brk, idx) => (
+              <div
+                key={idx}
+                className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-center p-3 rounded-xl border border-border bg-accent/20"
+              >
+                <select
+                  value={brk.day}
+                  onChange={(e) => {
+                    const next = [...formData.breaks];
+                    next[idx] = { ...next[idx], day: e.target.value };
+                    setFormData({ ...formData, breaks: next });
+                  }}
+                  className="bg-background border border-border rounded-lg px-2 py-1.5 text-xs"
+                >
+                  {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map(
+                    (d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ),
+                  )}
+                </select>
+                <input
+                  type="time"
+                  value={brk.startTime}
+                  onChange={(e) => {
+                    const next = [...formData.breaks];
+                    next[idx] = { ...next[idx], startTime: e.target.value };
+                    setFormData({ ...formData, breaks: next });
+                  }}
+                  className="bg-background border border-border rounded-lg px-2 py-1.5 text-xs"
+                />
+                <input
+                  type="time"
+                  value={brk.endTime}
+                  onChange={(e) => {
+                    const next = [...formData.breaks];
+                    next[idx] = { ...next[idx], endTime: e.target.value };
+                    setFormData({ ...formData, breaks: next });
+                  }}
+                  className="bg-background border border-border rounded-lg px-2 py-1.5 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormData({
+                      ...formData,
+                      breaks: formData.breaks.filter((_, i) => i !== idx),
+                    })
+                  }
+                  className="text-xs text-destructive hover:underline justify-self-end"
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
           </div>
 
           <div className="pt-5 border-t border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">

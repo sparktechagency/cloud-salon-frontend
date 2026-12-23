@@ -111,7 +111,7 @@ function BookingFlowContent({ params }: { params: Promise<{ id: string }> }) {
 
   // Pricing calculations
   const subtotal = selectedServices.reduce((acc, item) => acc + (item.priceInUSD || 0), 0);
-  const discount = subtotal >= 150 ? 20 : 0;
+  const discount = 0;
   const platformFee = Math.round(subtotal * 0.10 * 100) / 100;
   const total = Math.max(0, Math.round((subtotal - discount + platformFee) * 100) / 100);
 
@@ -266,6 +266,7 @@ function BookingFlowContent({ params }: { params: Promise<{ id: string }> }) {
                 endDate={rawItem?.endDate || proObj?.endDate}
                 professionalName={proData.name}
                 availability={availabilityList}
+                allowSameDay={Boolean(searchParams.get("salonId") || rawItem?.salon)}
               />
             )}
             {step === 3 && (

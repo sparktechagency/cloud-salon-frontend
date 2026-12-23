@@ -133,7 +133,7 @@ export default function DashboardLayout({
     if (user?.role) {
       if (role === "business" && canAccessBusiness) return;
       if (role === "professional" && canAccessProfessional) return;
-      if (role === "customer" && user.role === "customer") return;
+      if (role === "customer" && userRoles.includes("customer")) return;
 
       const targetDashboard = canAccessProfessional
         ? "/professional/dashboard"

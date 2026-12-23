@@ -62,10 +62,15 @@ function SalonsContent() {
   // Compute active coordinates immediately from local state for 0ms query dispatch
   const activeLat = latitude !== null && latitude !== "" ? String(latitude) : urlLatitude;
   const activeLng = longitude !== null && longitude !== "" ? String(longitude) : urlLongitude;
+  const [distanceMiles, setDistanceMiles] = useState<string>("10");
 
   const queryParams: Record<string, string> = {};
   if (activeLat) queryParams.latitude = activeLat;
   if (activeLng) queryParams.longitude = activeLng;
+  if (activeLat && activeLng && distanceMiles) {
+    queryParams.distance = distanceMiles;
+    queryParams.unit = "miles";
+  }
 
   // API Queries
   const { data: salonsRes, isLoading: isSalonsLoading, isFetching } = useGetAllSalonsQuery(queryParams);
@@ -171,7 +176,11 @@ function SalonsContent() {
       category: item.businessType || "Beauty & Spa",
       rating: item.avgRating || 5.0,
       reviews: item.totalReviews || 0,
-      location: locationStr,
+      location:
+        item.distanceMiles != null
+          ? `${locationStr} • ${item.distanceMiles} mi away`
+          : locationStr,
+      distanceMiles: item.distanceMiles ?? null,
       badge: item.status === "active" ? "Open Today" : "Verified",
       coverImg,
       logoImg,
@@ -307,6 +316,22 @@ function SalonsContent() {
               <div className="px-4 py-2.5 rounded-xl text-xs font-bold bg-[#D99722] text-white shadow-sm flex items-center gap-2">
                 <Building2 className="w-4 h-4" />
                 <span>Salons ({mappedSalons.length})</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {["3", "5", "10"].map((miles) => (
+                  <button
+                    key={miles}
+                    type="button"
+                    onClick={() => setDistanceMiles(miles)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                      distanceMiles === miles
+                        ? "bg-[#D99722] text-white border-[#D99722]"
+                        : "bg-background text-muted-foreground border-border hover:text-foreground"
+                    }`}
+                  >
+                    {miles} mi
+                  </button>
+                ))}
               </div>
               {isFetching && (
                 <span className="text-[11px] text-[#D99722] font-semibold animate-pulse">Updating...</span>

@@ -496,10 +496,10 @@ export default function PartnerDashboardView({ mode }: PartnerDashboardViewProps
             </p>
           </div>
           <Link
-            href="/onboarding"
+            href="/onboarding/business/saloninfo"
             className="px-5 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold shadow-sm transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1.5 active:scale-95"
           >
-            <Sparkles className="w-4 h-4" />
+            <Building2 className="w-4 h-4" />
             <span>Create Business</span>
           </Link>
         </div>

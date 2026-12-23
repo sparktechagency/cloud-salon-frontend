@@ -67,6 +67,7 @@ export const DASHBOARD_CONFIGS: Record<RoleType, DashboardConfig> = {
       { title: "Services", href: "/business/services", icon: Scissors },
       { title: "Calendar", href: "/business/calendar", icon: Calendar },
       { title: "Bookings", href: "/business/bookings", icon: CalendarCheck },
+      { title: "Messages", href: "/business/messages", icon: MessageSquare },
       { title: "Reviews", href: "/business/reviews", icon: Star },
       { title: "Settings", href: "/business/settings", icon: Settings },
     ],

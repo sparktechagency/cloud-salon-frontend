@@ -33,12 +33,14 @@ interface CategoryObj {
   _id?: string;
   name?: string;
   image?: string;
+  parentCategory?: string | { _id?: string; name?: string } | null;
 }
 
 interface ServiceItem {
   _id: string;
   name: string;
   category?: CategoryObj | string;
+  subCategory?: CategoryObj | string | null;
   description: string;
   priceInUSD: number;
   durationInMinutes: number;
@@ -85,6 +87,7 @@ export default function ProfessionalServicesPage() {
   const [form, setForm] = useState({
     name: "",
     category: DEFAULT_CATEGORY_ID,
+    subCategory: "",
     description: "",
     priceInUSD: "75",
     durationInMinutes: "90",
@@ -92,11 +95,21 @@ export default function ProfessionalServicesPage() {
     workingRadiusKm: "",
   });
 
+  const topCategories = categoriesList.filter((c) => !c.parentCategory);
+  const subCategories = categoriesList.filter((c) => {
+    const parentId =
+      typeof c.parentCategory === "object"
+        ? c.parentCategory?._id
+        : c.parentCategory;
+    return parentId && parentId === form.category;
+  });
+
   const handleOpenAdd = () => {
-    const firstCatId = categoriesList[0]?._id || DEFAULT_CATEGORY_ID;
+    const firstCatId = (topCategories[0] || categoriesList[0])?._id || DEFAULT_CATEGORY_ID;
     setForm({
       name: "",
       category: firstCatId,
+      subCategory: "",
       description: "",
       priceInUSD: "75",
       durationInMinutes: "90",
@@ -113,10 +126,15 @@ export default function ProfessionalServicesPage() {
       typeof service.category === "object"
         ? service.category?._id || DEFAULT_CATEGORY_ID
         : service.category || DEFAULT_CATEGORY_ID;
+    const subCatId =
+      typeof service.subCategory === "object"
+        ? service.subCategory?._id || ""
+        : service.subCategory || "";
 
     setForm({
       name: service.name || "",
       category: catId,
+      subCategory: subCatId,
       description: service.description || "",
       priceInUSD: String(service.priceInUSD ?? 75),
       durationInMinutes: String(service.durationInMinutes ?? 90),
@@ -169,6 +187,11 @@ export default function ProfessionalServicesPage() {
       durationInMinutes: Number(form.durationInMinutes) || 30,
       requiredResources: requiredResourcesArr,
     };
+    if (form.subCategory) {
+      payload.subCategory = form.subCategory;
+    } else if (modalMode === "edit") {
+      payload.subCategory = null;
+    }
     if (form.workingRadiusKm !== "") {
       payload.workingRadiusKm = Number(form.workingRadiusKm) || 0;
     }
@@ -378,11 +401,11 @@ export default function ProfessionalServicesPage() {
               </label>
               <select
                 value={form.category}
-                onChange={(e) => setForm({ ...form, category: e.target.value })}
+                onChange={(e) => setForm({ ...form, category: e.target.value, subCategory: "" })}
                 className="w-full bg-background border border-input rounded-sm px-4 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring"
               >
-                {categoriesList.length > 0 ? (
-                  categoriesList.map((cat) => (
+                {(topCategories.length > 0 ? topCategories : categoriesList).length > 0 ? (
+                  (topCategories.length > 0 ? topCategories : categoriesList).map((cat) => (
                     <option key={cat._id} value={cat._id}>
                       {cat.name || cat._id}
                     </option>
@@ -392,6 +415,27 @@ export default function ProfessionalServicesPage() {
                 )}
               </select>
             </div>
+
+            {/* Field 2b: Subcategory */}
+            {subCategories.length > 0 && (
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground block">
+                  Subcategory <span className="text-muted-foreground font-normal">(Optional)</span>
+                </label>
+                <select
+                  value={form.subCategory}
+                  onChange={(e) => setForm({ ...form, subCategory: e.target.value })}
+                  className="w-full bg-background border border-input rounded-sm px-4 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring"
+                >
+                  <option value="">None</option>
+                  {subCategories.map((sub) => (
+                    <option key={sub._id} value={sub._id}>
+                      {sub.name || sub._id}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             {/* Field 3: Description */}
             <div className="space-y-1.5">
