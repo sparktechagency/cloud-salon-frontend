@@ -33,7 +33,10 @@ import { useGetMySalonQuery } from "@/features/salon/salonApi";
 import { useGetAllChatsQuery } from "@/features/chat/chatApi";
 import { getUser } from "@/utils/storage";
 import ChairImage from "@/components/shared/ChairImage";
-import { formatAppointmentStatus, getAppointmentStatusBadgeStyle } from "@/utils/appointment";
+import {
+  formatAppointmentStatus,
+  getAppointmentStatusBadgeStyle,
+} from "@/utils/appointment";
 import { StatsSkeletonGrid, Skeleton } from "@/components/ui/skeleton";
 import {
   BarChart,
@@ -47,8 +50,18 @@ import {
 } from "recharts";
 
 const MONTHS = [
-  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
 ];
 
 const DEFAULT_CHART_DATA = MONTHS.map((month) => ({
@@ -91,14 +104,23 @@ function formatShortDate(dateStr?: string) {
   }
 }
 
-export default function PartnerDashboardView({ mode }: PartnerDashboardViewProps) {
-  const user = useSelector((state: { auth?: { token?: string | null; user?: any } }) => state.auth?.user);
-  const { data: profileResponse, isLoading: isProfileLoading } = useGetMyProfileQuery(undefined);
-  const { data: overviewRes, isLoading: isOverviewLoading } = useGetProfessionalOverviewQuery(undefined);
-  const { data: appointmentsRes, isLoading: isAppointmentsLoading } = useGetMyAppointmentQuery(undefined);
+export default function PartnerDashboardView({
+  mode,
+}: PartnerDashboardViewProps) {
+  const user = useSelector(
+    (state: { auth?: { token?: string | null; user?: any } }) =>
+      state.auth?.user,
+  );
+  const { data: profileResponse, isLoading: isProfileLoading } =
+    useGetMyProfileQuery(undefined);
+  const { data: overviewRes, isLoading: isOverviewLoading } =
+    useGetProfessionalOverviewQuery(undefined);
+  const { data: appointmentsRes, isLoading: isAppointmentsLoading } =
+    useGetMyAppointmentQuery(undefined);
   const { data: servicesRes } = useGetMyServicesQuery({});
   const { data: chatsRes } = useGetAllChatsQuery(undefined, { skip: !user });
-  const { data: rentalsRes, isLoading: isRentalsLoading } = useGetMyRentalsQuery({});
+  const { data: rentalsRes, isLoading: isRentalsLoading } =
+    useGetMyRentalsQuery({});
 
   const profileData = profileResponse?.data || profileResponse;
   const storedUser = typeof window !== "undefined" ? getUser() : null;
@@ -106,7 +128,9 @@ export default function PartnerDashboardView({ mode }: PartnerDashboardViewProps
   const storedDisplayName =
     typeof window !== "undefined"
       ? localStorage.getItem("userDisplayName") ||
-        (currentUser?.firstName ? `${currentUser.firstName} ${currentUser.lastName || ""}`.trim() : null)
+        (currentUser?.firstName
+          ? `${currentUser.firstName} ${currentUser.lastName || ""}`.trim()
+          : null)
       : null;
 
   const isSalonOwnerFromApi =
@@ -114,8 +138,10 @@ export default function PartnerDashboardView({ mode }: PartnerDashboardViewProps
     profileData?.user?.isSalonOwner ??
     profileResponse?.data?.isSalonOwner ??
     profileResponse?.isSalonOwner;
-  const isSalonOwnerFromUser = currentUser?.isSalonOwner ?? currentUser?.user?.isSalonOwner;
-  const storedIsSalonOwner = typeof window !== "undefined" ? localStorage.getItem("isSalonOwner") : null;
+  const isSalonOwnerFromUser =
+    currentUser?.isSalonOwner ?? currentUser?.user?.isSalonOwner;
+  const storedIsSalonOwner =
+    typeof window !== "undefined" ? localStorage.getItem("isSalonOwner") : null;
   const isSalonOwner =
     mode === "business" ||
     Boolean(
@@ -125,14 +151,17 @@ export default function PartnerDashboardView({ mode }: PartnerDashboardViewProps
           ? isSalonOwnerFromUser
           : storedIsSalonOwner !== null
             ? storedIsSalonOwner === "true"
-            : false
+            : false,
     );
 
   const { data: chairsRes } = useGetMyChairsQuery({}, { skip: !isSalonOwner });
-  const { data: salonRes } = useGetMySalonQuery(undefined, { skip: !isSalonOwner });
+  const { data: salonRes } = useGetMySalonQuery(undefined, {
+    skip: !isSalonOwner,
+  });
 
   const overview = overviewRes?.data || {};
-  const mySalon = salonRes?.data || (Array.isArray(salonRes) ? salonRes[0] : salonRes);
+  const mySalon =
+    salonRes?.data || (Array.isArray(salonRes) ? salonRes[0] : salonRes);
 
   useEffect(() => {
     if (profileData && typeof window !== "undefined") {
@@ -147,9 +176,13 @@ export default function PartnerDashboardView({ mode }: PartnerDashboardViewProps
 
   const personalName = currentUser?.firstName
     ? `${currentUser.firstName} ${currentUser.lastName || ""}`.trim()
-    : storedDisplayName || currentUser?.name || user?.name || (isSalonOwner ? "Salon Owner" : "Business Professional");
+    : storedDisplayName ||
+      currentUser?.name ||
+      user?.name ||
+      (isSalonOwner ? "Salon Owner" : "Business Professional");
 
-  const displayName = mode === "business" && mySalon?.name ? mySalon.name : personalName;
+  const displayName =
+    mode === "business" && mySalon?.name ? mySalon.name : personalName;
 
   const routes =
     mode === "business"
@@ -174,7 +207,9 @@ export default function PartnerDashboardView({ mode }: PartnerDashboardViewProps
           reviews: "/professional/reviews",
           services: "/professional/services",
           workspaces: "/professional/workspaces",
-          workspaceBookings: isSalonOwner ? "/professional/booking" : "/professional/workspace",
+          workspaceBookings: isSalonOwner
+            ? "/professional/booking"
+            : "/professional/workspace",
           messages: "/professional/messages",
           calendar: "/professional/calendar",
           businessProfile: "/professional/business-profile",
@@ -182,10 +217,12 @@ export default function PartnerDashboardView({ mode }: PartnerDashboardViewProps
           settings: "/professional/settings",
         };
 
-  const rawAppointments = Array.isArray(appointmentsRes?.data) ? appointmentsRes.data : [];
+  const rawAppointments = Array.isArray(appointmentsRes?.data)
+    ? appointmentsRes.data
+    : [];
 
   const pendingAppointmentsCount = rawAppointments.filter(
-    (item: any) => (item.status || "").toLowerCase() === "pending"
+    (item: any) => (item.status || "").toLowerCase() === "pending",
   ).length;
 
   const servicesList = Array.isArray(servicesRes?.data)
@@ -196,7 +233,8 @@ export default function PartnerDashboardView({ mode }: PartnerDashboardViewProps
 
   const chatsCount = Array.isArray(chatsRes?.data)
     ? chatsRes.data.length
-    : chatsRes?.pagination?.total ?? (Array.isArray(chatsRes) ? chatsRes.length : 0);
+    : (chatsRes?.pagination?.total ??
+      (Array.isArray(chatsRes) ? chatsRes.length : 0));
 
   const rentalsList = Array.isArray(rentalsRes?.data)
     ? rentalsRes.data
@@ -230,7 +268,8 @@ export default function PartnerDashboardView({ mode }: PartnerDashboardViewProps
         : "Beauty Service";
 
     const rawPrice = item.pricing?.total ?? item.services?.[0]?.priceInUSD;
-    const numericPrice = typeof rawPrice === "number" ? rawPrice : Number(rawPrice);
+    const numericPrice =
+      typeof rawPrice === "number" ? rawPrice : Number(rawPrice);
     const totalPrice =
       !isNaN(numericPrice) && rawPrice !== undefined && rawPrice !== null
         ? `$${numericPrice.toFixed(2)}`
@@ -269,8 +308,10 @@ export default function PartnerDashboardView({ mode }: PartnerDashboardViewProps
         ? `${pro.firstName || ""} ${pro.lastName || ""}`.trim()
         : pro.name || pro.email || "Stylist";
 
-    const rawPrice = item.pricing?.total ?? item.totalPrice ?? item.pricePerDayInUSD;
-    const numericPrice = typeof rawPrice === "number" ? rawPrice : Number(rawPrice);
+    const rawPrice =
+      item.pricing?.total ?? item.totalPrice ?? item.pricePerDayInUSD;
+    const numericPrice =
+      typeof rawPrice === "number" ? rawPrice : Number(rawPrice);
     const totalPrice =
       !isNaN(numericPrice) && rawPrice !== undefined && rawPrice !== null
         ? `$${numericPrice.toFixed(2)}`
@@ -458,7 +499,8 @@ export default function PartnerDashboardView({ mode }: PartnerDashboardViewProps
   ];
 
   const chartData =
-    Array.isArray(overview.monthlyAppointmentsGrowth) && overview.monthlyAppointmentsGrowth.length > 0
+    Array.isArray(overview.monthlyAppointmentsGrowth) &&
+    overview.monthlyAppointmentsGrowth.length > 0
       ? overview.monthlyAppointmentsGrowth.map((item: any) => ({
           month: item.month,
           count: item.count || 0,
@@ -478,7 +520,10 @@ export default function PartnerDashboardView({ mode }: PartnerDashboardViewProps
           })}
         </p>
         <h1 className="font-extrabold text-2xl sm:text-4xl text-foreground tracking-tight">
-          Welcome back, <span className="notranslate" translate="no">{displayName}</span>
+          Welcome back,{" "}
+          <span className="notranslate" translate="no">
+            {displayName}
+          </span>
           {displayName.endsWith(".") ? "" : "."}
         </h1>
       </div>
@@ -489,10 +534,13 @@ export default function PartnerDashboardView({ mode }: PartnerDashboardViewProps
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <Building2 className="w-5 h-5 text-primary" />
-              <h3 className="font-bold text-lg text-foreground">Create &amp; Manage Your Salon Business</h3>
+              <h3 className="font-bold text-lg text-foreground">
+                Create &amp; Manage Your Salon Business
+              </h3>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Setup your salon page, list services, configure chair spaces, and start accepting client bookings directly.
+              Setup your salon page, list services, configure chair spaces, and
+              start accepting client bookings directly.
             </p>
           </div>
           <Link
@@ -555,7 +603,9 @@ export default function PartnerDashboardView({ mode }: PartnerDashboardViewProps
                 className="bg-card border border-border/70 rounded-2xl p-4 transition-all shadow-2xs hover:border-[#D99722]/60 hover:shadow-sm hover:-translate-y-0.5 group flex items-center justify-between gap-3 cursor-pointer"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className={`p-2.5 rounded-xl border ${action.color} shrink-0 transition-transform group-hover:scale-105`}>
+                  <div
+                    className={`p-2.5 rounded-xl border ${action.color} shrink-0 transition-transform group-hover:scale-105`}
+                  >
                     <Icon className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
@@ -671,7 +721,7 @@ export default function PartnerDashboardView({ mode }: PartnerDashboardViewProps
 
                       <span
                         className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${getAppointmentStatusBadgeStyle(
-                          booking.status
+                          booking.status,
                         )}`}
                       >
                         Status: {formatAppointmentStatus(booking.status)}
@@ -697,9 +747,13 @@ export default function PartnerDashboardView({ mode }: PartnerDashboardViewProps
         ) : (
           <div className="bg-card border border-border/70 rounded-2xl p-8 text-center space-y-3">
             <Calendar className="w-10 h-10 text-muted-foreground mx-auto" />
-            <h3 className="font-bold text-base text-foreground">No Client Bookings Yet</h3>
+            <h3 className="font-bold text-base text-foreground">
+              No Client Bookings Yet
+            </h3>
             <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-              You don&apos;t have any client appointments yet. Ensure your service menu and availability are up to date so customers can book you!
+              You don&apos;t have any client appointments yet. Ensure your
+              service menu and availability are up to date so customers can book
+              you!
             </p>
             <Link
               href={routes.services}
@@ -799,7 +853,7 @@ export default function PartnerDashboardView({ mode }: PartnerDashboardViewProps
 
                         <span
                           className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${getAppointmentStatusBadgeStyle(
-                            rental.status
+                            rental.status,
                           )}`}
                         >
                           Status: {formatAppointmentStatus(rental.status)}
@@ -825,9 +879,12 @@ export default function PartnerDashboardView({ mode }: PartnerDashboardViewProps
           ) : (
             <div className="bg-card border border-border/70 rounded-2xl p-8 text-center space-y-3">
               <Armchair className="w-10 h-10 text-muted-foreground mx-auto" />
-              <h3 className="font-bold text-base text-foreground">No Workspace Bookings Yet</h3>
+              <h3 className="font-bold text-base text-foreground">
+                No Workspace Bookings Yet
+              </h3>
               <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                List your available styling chairs or booths so freelance professionals can discover and rent your salon workspaces.
+                List your available styling chairs or booths so freelance
+                professionals can discover and rent your salon workspaces.
               </p>
               <Link
                 href={routes.workspaces}
@@ -889,7 +946,8 @@ export default function PartnerDashboardView({ mode }: PartnerDashboardViewProps
                         <div className="bg-[#27272A] text-white border border-zinc-700 text-xs px-3 py-2 rounded-xl shadow-xl space-y-0.5 z-50">
                           <p className="font-bold text-white">{data.month}</p>
                           <p className="text-[#D99722] font-semibold">
-                            {data.count} {data.count === 1 ? "appointment" : "appointments"}
+                            {data.count}{" "}
+                            {data.count === 1 ? "appointment" : "appointments"}
                           </p>
                         </div>
                       );
@@ -911,7 +969,11 @@ export default function PartnerDashboardView({ mode }: PartnerDashboardViewProps
                   {chartData.map((entry: any, index: number) => (
                     <Cell
                       key={`cell-${index}`}
-                      fill={entry.count > 0 ? "#D99722" : "rgba(161, 161, 170, 0.16)"}
+                      fill={
+                        entry.count > 0
+                          ? "#D99722"
+                          : "rgba(161, 161, 170, 0.16)"
+                      }
                     />
                   ))}
                 </Bar>
