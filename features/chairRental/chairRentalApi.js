@@ -64,6 +64,14 @@ export const chairRentalApi = baseApi.injectEndpoints({
             providesTags: ["chairRental"]
         }),
 
+        getChairRentalEvents: builder.query({
+            query: (id) => ({
+                url: `/chair-rentals/${id}/events`,
+                method: "GET",
+            }),
+            providesTags: ["chairRental"]
+        }),
+
         getSingleCharRentals: builder.query({
             query: (id) => ({
                 url: `/chair-rentals/single/${id}`,
@@ -94,7 +102,8 @@ export const {
     useGetSalonRentalsQuery,
     useGetAllChairRentalsQuery,
     useGetSingleCharRentalsQuery,
-    useGetMyRentalsQuery
+    useGetMyRentalsQuery,
+    useGetChairRentalEventsQuery
 } = chairRentalApi;
 
 export const useGetSingleChairRentalQuery = chairRentalApi.useGetSingleCharRentalsQuery;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
+import ChairImage from "@/components/shared/ChairImage";
 import {
   ChevronLeft,
   ChevronRight,
@@ -14,10 +14,12 @@ import {
   RefreshCw,
   Phone,
   Mail,
+  User,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { useGetMyAppointmentQuery, useUpdateStatusMutation } from "@/features/appointment/appointmentApi";
+import { useDashboardAppointments } from "@/components/dashboard/useDashboardAppointments";
+import { useUpdateStatusMutation } from "@/features/appointment/appointmentApi";
 
 type CalendarView = "Month" | "Week" | "Day";
 
@@ -31,7 +33,7 @@ export default function ProfessionalCalendarPage() {
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   // RTK Query API Hooks
-  const { data: response, isLoading: isAppointmentsLoading, isFetching, refetch } = useGetMyAppointmentQuery(undefined);
+  const { data: response, isLoading: isAppointmentsLoading, isFetching, refetch } = useDashboardAppointments();
   const [updateStatus] = useUpdateStatusMutation();
 
   const appointmentsList = response?.data || [];
@@ -450,7 +452,8 @@ export default function ProfessionalCalendarPage() {
                             <button
                               type="button"
                               onClick={() => handleStatusChange(appt._id, "confirmed")}
-                              disabled={updatingId === appt._id}
+                              disabled={updatingId === appt._id || appt.paymentStatus !== "paid"}
+                              title={appt.paymentStatus === "paid" ? undefined : "Waiting for the customer's payment"}
                               className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 transition-colors shadow-xs cursor-pointer disabled:opacity-50"
                             >
                               {updatingId === appt._id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
@@ -526,13 +529,7 @@ export default function ProfessionalCalendarPage() {
                   <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Customer</p>
                   <div className="flex items-center gap-3">
                     <div className="relative w-10 h-10 rounded-full overflow-hidden bg-accent border border-border">
-                      <Image
-                        src={selectedAppointment.customer?.image || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80"}
-                        alt="Customer"
-                        fill
-                        className="object-cover"
-                        unoptimized
-                      />
+                      <ChairImage src={selectedAppointment.customer?.image} alt="Customer" size="sm" fallbackIcon={<User className="w-4 h-4 text-muted-foreground" />} />
                     </div>
                     <div>
                       <p className="font-bold text-sm text-foreground">
@@ -588,7 +585,8 @@ export default function ProfessionalCalendarPage() {
                       <button
                         type="button"
                         onClick={() => handleStatusChange(selectedAppointment._id, "confirmed")}
-                        disabled={updatingId === selectedAppointment._id}
+                        disabled={updatingId === selectedAppointment._id || selectedAppointment.paymentStatus !== "paid"}
+                        title={selectedAppointment.paymentStatus === "paid" ? undefined : "Waiting for the customer's payment"}
                         className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
                       >
                         {updatingId === selectedAppointment._id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}

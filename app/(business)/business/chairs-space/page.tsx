@@ -5,6 +5,7 @@ import Image from "next/image";
 import ChairImage from "@/components/shared/ChairImage";
 import { Plus, Check, Edit2, Trash2, Upload, Loader2, AlertCircle, Armchair } from "lucide-react";
 import { toast } from "sonner";
+import CustomSelect from "@/components/ui/CustomSelect";
 import {
   Dialog,
   DialogContent,
@@ -19,6 +20,7 @@ import {
   useDeleteChairMutation,
 } from "@/features/chair/chairApi";
 import { useUploadMutation } from "@/features/upload/uploadApi";
+import CategoryPicker, { toIdList } from "@/components/shared/CategoryPicker";
 
 interface Chair {
   _id: string;
@@ -28,9 +30,13 @@ interface Chair {
   resources?: string[];
   pricing?: {
     hourly?: number;
+    halfDay?: number;
     daily?: number;
+    weekly?: number;
+    monthly?: number;
     perService?: number;
   };
+  supportedCategories?: unknown[];
   bufferMinutes?: number;
   minBookingHours?: number;
   description?: string;
@@ -73,8 +79,12 @@ export default function ChairsSpacePage() {
     capacity: "1",
     resources: "",
     location: "",
-    pricePerDayInUSD: "45",
+    pricePerDayInUSD: "",
     hourlyPrice: "",
+    halfDayPrice: "",
+    weeklyPrice: "",
+    monthlyPrice: "",
+    supportedCategories: [] as string[],
     perServicePrice: "",
     bufferMinutes: "5",
     minBookingHours: "2",
@@ -131,13 +141,14 @@ export default function ChairsSpacePage() {
       const formData = new FormData();
       formData.append("image", file);
       const res = await uploadMedia(formData).unwrap();
-      const uploadedUrl = extractImageUrl(res) || localPreview;
+      const uploadedUrl = extractImageUrl(res);
+      if (!uploadedUrl) throw new Error("No image was returned");
       setForm((prev) => ({ ...prev, photo: uploadedUrl }));
       toast.success("Photo uploaded successfully!");
     } catch (err: any) {
       console.error("Failed to upload image:", err);
-      toast.error("Failed to upload photo. Using local preview.");
-      setForm((prev) => ({ ...prev, photo: localPreview }));
+      toast.error("Failed to upload photo. Please try again.");
+      setImagePreview(form.photo || null);
     }
   };
 
@@ -159,8 +170,12 @@ export default function ChairsSpacePage() {
       capacity: "1",
       resources: "",
       location: "",
-      pricePerDayInUSD: "45",
+      pricePerDayInUSD: "",
       hourlyPrice: "",
+    halfDayPrice: "",
+    weeklyPrice: "",
+    monthlyPrice: "",
+    supportedCategories: [] as string[],
       perServicePrice: "",
       bufferMinutes: "5",
       minBookingHours: "2",
@@ -182,8 +197,12 @@ export default function ChairsSpacePage() {
       capacity: String(chair.capacity ?? 1),
       resources: Array.isArray(chair.resources) ? chair.resources.join(", ") : "",
       location: chair.location || "",
-      pricePerDayInUSD: chair.pricePerDayInUSD !== undefined ? String(chair.pricePerDayInUSD) : "45",
+      pricePerDayInUSD: chair.pricePerDayInUSD !== undefined ? String(chair.pricePerDayInUSD) : "",
       hourlyPrice: chair.pricing?.hourly !== undefined ? String(chair.pricing.hourly) : "",
+      halfDayPrice: chair.pricing?.halfDay !== undefined ? String(chair.pricing.halfDay) : "",
+      weeklyPrice: chair.pricing?.weekly !== undefined ? String(chair.pricing.weekly) : "",
+      monthlyPrice: chair.pricing?.monthly !== undefined ? String(chair.pricing.monthly) : "",
+      supportedCategories: toIdList(chair.supportedCategories),
       perServicePrice: chair.pricing?.perService !== undefined ? String(chair.pricing.perService) : "",
       bufferMinutes: chair.bufferMinutes !== undefined ? String(chair.bufferMinutes) : "5",
       minBookingHours: chair.minBookingHours !== undefined ? String(chair.minBookingHours) : "2",
@@ -200,7 +219,15 @@ export default function ChairsSpacePage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name.trim()) {
-      toast.error("Please enter a chair name.");
+      toast.error("Please enter a workspace name.");
+      return;
+    }
+    if (!form.location.trim()) {
+      toast.error("Please say where in the salon this workspace is.");
+      return;
+    }
+    if (!(Number(form.pricePerDayInUSD) > 0)) {
+      toast.error("Please enter a daily rate.");
       return;
     }
 
@@ -212,16 +239,26 @@ export default function ChairsSpacePage() {
       .filter(Boolean);
 
     const pricingPayload: Record<string, number> = {
-      daily: Number(form.pricePerDayInUSD) || 0,
+      daily: Number(form.pricePerDayInUSD),
     };
-    if (form.hourlyPrice !== "") pricingPayload.hourly = Number(form.hourlyPrice) || 0;
-    if (form.perServicePrice !== "") pricingPayload.perService = Number(form.perServicePrice) || 0;
+    // Empty rates are left out: the server then prices session, weekly and monthly from the daily rate.
+    const optionalRates = {
+      hourly: form.hourlyPrice,
+      halfDay: form.halfDayPrice,
+      weekly: form.weeklyPrice,
+      monthly: form.monthlyPrice,
+      perService: form.perServicePrice,
+    };
+    for (const [key, value] of Object.entries(optionalRates)) {
+      if (Number(value) > 0) pricingPayload[key] = Number(value);
+    }
 
     const payload = {
       name: form.name.trim(),
       workspaceType: form.workspaceType,
       capacity: Math.max(1, Number(form.capacity) || 1),
       resources: resourcesArr,
+      supportedCategories: form.supportedCategories,
       description: form.description.trim(),
       photo: photoUrl,
       location: form.location.trim(),
@@ -265,10 +302,10 @@ export default function ChairsSpacePage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <p className="text-xs sm:text-sm text-muted-foreground font-normal tracking-wide">
-            {totalChairs} {totalChairs === 1 ? "chair" : "chairs"} total · {availableChairs} available today
+            {totalChairs} {totalChairs === 1 ? "workspace" : "workspaces"} total · {availableChairs} available today
           </p>
           <h1 className="font-extrabold text-3xl sm:text-4xl text-foreground tracking-tight">
-            Chairs &amp; Space
+            Workspaces
           </h1>
         </div>
 
@@ -279,7 +316,7 @@ export default function ChairsSpacePage() {
             className="px-4 py-2.5 rounded-sm bg-[#D99722] hover:bg-[#8F6929] text-white text-xs sm:text-sm font-medium transition-colors cursor-pointer flex items-center gap-2 shadow-xs active:scale-[0.98]"
           >
             <Plus className="w-4 h-4" />
-            <span>Add Chair</span>
+            <span>Add Workspace</span>
           </button>
         </div>
       </div>
@@ -290,7 +327,7 @@ export default function ChairsSpacePage() {
           <div className="text-3xl font-extrabold text-foreground mb-1 tracking-tight">
             {totalChairs}
           </div>
-          <p className="text-xs text-muted-foreground font-normal">Total Chairs</p>
+          <p className="text-xs text-muted-foreground font-normal">Total Workspaces</p>
         </div>
 
         <div className="bg-card border border-border rounded-lg p-5 shadow-2xs">
@@ -352,7 +389,7 @@ export default function ChairsSpacePage() {
             className="px-4 py-2 bg-[#D99722] hover:bg-[#8F6929] text-white text-xs font-medium rounded-sm transition-colors flex items-center gap-2"
           >
             <Plus className="w-4 h-4" />
-            <span>Add First Chair</span>
+            <span>Add First Workspace</span>
           </button>
         </div>
       ) : (
@@ -463,7 +500,7 @@ export default function ChairsSpacePage() {
         <DialogContent className="sm:max-w-xl bg-card border border-border p-6 sm:p-8 rounded-lg shadow-lg text-card-foreground max-h-[90vh] overflow-y-auto">
           <DialogHeader className="text-left space-y-1 pb-2">
             <DialogTitle className="font-bold text-xl sm:text-2xl text-foreground">
-              {modalMode === "add" ? "Add New Chair" : "Edit Chair Details"}
+              {modalMode === "add" ? "Add New Workspace" : "Edit Workspace"}
             </DialogTitle>
           </DialogHeader>
 
@@ -471,7 +508,7 @@ export default function ChairsSpacePage() {
             {/* Field 1: Chair Name */}
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-foreground block">
-                Chair Name <span className="text-red-500">*</span>
+                Workspace Name <span className="text-red-500">*</span>
               </label>
               <input
                 type="text"
@@ -489,16 +526,16 @@ export default function ChairsSpacePage() {
                 <label className="text-xs font-semibold text-foreground block">
                   Workspace Type
                 </label>
-                <select
+                <CustomSelect
                   value={form.workspaceType}
-                  onChange={(e) => setForm({ ...form, workspaceType: e.target.value })}
-                  className="w-full bg-background border border-input rounded-sm px-4 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring"
-                >
-                  <option value="chair">Chair</option>
-                  <option value="station">Station</option>
-                  <option value="private_room">Private Room</option>
-                  <option value="other">Other</option>
-                </select>
+                  onChange={(val) => setForm({ ...form, workspaceType: val })}
+                  options={[
+                    { value: "chair", label: "Chair" },
+                    { value: "station", label: "Station" },
+                    { value: "private_room", label: "Private Room" },
+                    { value: "other", label: "Other" },
+                  ]}
+                />
               </div>
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-foreground block">
@@ -528,10 +565,24 @@ export default function ChairsSpacePage() {
               />
             </div>
 
+            {/* Field 1d: What the workspace is suitable for */}
+            <div className="space-y-2">
+              <CategoryPicker
+                entityType="service"
+                label="Suitable for these services"
+                value={form.supportedCategories}
+                onChange={(supportedCategories) => setForm((prev) => ({ ...prev, supportedCategories }))}
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Professionals see this workspace as a match when they offer one of these services. Leave empty if it
+                suits any service.
+              </p>
+            </div>
+
             {/* Field 2: Location in Salon */}
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-foreground block">
-                Location in Salon
+                Location in Salon <span className="text-red-500">*</span>
               </label>
               <input
                 type="text"
@@ -554,7 +605,8 @@ export default function ChairsSpacePage() {
                   required
                   value={form.pricePerDayInUSD}
                   onChange={(e) => setForm({ ...form, pricePerDayInUSD: e.target.value })}
-                  placeholder="45.00"
+                  min={0}
+                  placeholder="0.00"
                   className="w-full bg-background border border-input rounded-sm px-3 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring"
                 />
               </div>
@@ -572,6 +624,29 @@ export default function ChairsSpacePage() {
                   className="w-full bg-background border border-input rounded-sm px-3 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring"
                 />
               </div>
+              {(
+                [
+                  ["halfDayPrice", "Session / half day ($)"],
+                  ["weeklyPrice", "Weekly ($)"],
+                  ["monthlyPrice", "Monthly ($)"],
+                ] as const
+              ).map(([key, label]) => (
+                <div key={key} className="space-y-1.5">
+                  <label htmlFor={`rate-${key}`} className="text-xs font-semibold text-foreground block">
+                    {label}
+                  </label>
+                  <input
+                    id={`rate-${key}`}
+                    type="number"
+                    step="0.01"
+                    min={0}
+                    value={form[key]}
+                    onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+                    placeholder="Optional"
+                    className="w-full bg-background border border-input rounded-sm px-3 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring"
+                  />
+                </div>
+              ))}
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-foreground block">
                   Per Service ($)
@@ -587,6 +662,11 @@ export default function ChairsSpacePage() {
                 />
               </div>
             </div>
+
+            <p className="text-[11px] text-muted-foreground">
+              Hourly rental is only offered when you set an hourly rate. Leave session, weekly or monthly empty to use
+              half a day, 7 days or 30 days of your daily rate.
+            </p>
 
             {/* Field 3b: Cleaning / Service Buffer & Min Booking Hours */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -625,14 +705,14 @@ export default function ChairsSpacePage() {
                 <label className="text-xs font-semibold text-foreground block">
                   Workspace Status
                 </label>
-                <select
+                <CustomSelect
                   value={form.status}
-                  onChange={(e) => setForm({ ...form, status: e.target.value })}
-                  className="w-full bg-background border border-input rounded-sm px-3 py-2.5 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring"
-                >
-                  <option value="active">Active</option>
-                  <option value="inactive">Out of Service (Inactive)</option>
-                </select>
+                  onChange={(val) => setForm({ ...form, status: val })}
+                  options={[
+                    { value: "active", label: "Active" },
+                    { value: "inactive", label: "Out of Service (Inactive)" },
+                  ]}
+                />
               </div>
             )}
 
@@ -838,7 +918,7 @@ export default function ChairsSpacePage() {
                 ) : (
                   <>
                     {modalMode === "add" ? <Plus className="w-4 h-4" /> : <Check className="w-4 h-4" />}
-                    <span>{modalMode === "add" ? "Create Chair" : "Save Changes"}</span>
+                    <span>{modalMode === "add" ? "Create Workspace" : "Save Changes"}</span>
                   </>
                 )}
               </button>

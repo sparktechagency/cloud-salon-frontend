@@ -48,7 +48,7 @@ function ProfessionalDetailsContent({ professionalId }: { professionalId: string
 
   const fullName =
     `${proObj.firstName || ""} ${proObj.lastName || ""}`.trim() ||
-    "Professional Specialist";
+    "Professional";
 
   const locationStr =
     salonObj.address?.city || proObj.address?.city
@@ -63,21 +63,23 @@ function ProfessionalDetailsContent({ professionalId }: { professionalId: string
     ? {
         id: proObj._id || rawItem._id || professionalId,
         name: fullName,
-        title: roleRef.title || proObj.role || "Specialist",
+        title: roleRef.title || "",
         quote: roleRef.quote || "",
         bio: roleRef.bio || "",
         experienceYears: roleRef.experienceYears || 0,
         specialties: Array.isArray(roleRef.specialties) ? roleRef.specialties : [],
         photos: Array.isArray(roleRef.photos) ? roleRef.photos : [],
         startingPrice: roleRef.startingPriceInUSD || 0,
-        reviewsCount: roleRef.totalReviews || salonObj.totalReviews || 0,
-        rating: roleRef.avgRating || salonObj.avgRating || 0,
+        reviewsCount: roleRef.totalReviews || 0,
+        rating: roleRef.avgRating || 0,
         availability: Array.isArray(salonObj.availability)
           ? salonObj.availability
           : Array.isArray(proObj.availability)
           ? proObj.availability
           : [],
-        isVerified: roleRef.isVerified ?? true,
+        isVerified: Boolean(roleRef.isVerified),
+        providerTypeLabel: rawItem.providerTypeLabel || "",
+        isIndependent: rawItem.professionalType === "independent",
         isSalonOwner: proObj.isSalonOwner,
         avatar:
           [proObj.image, roleRef.photos?.[0], salonObj.logo].find(

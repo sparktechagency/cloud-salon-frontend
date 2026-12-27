@@ -155,7 +155,7 @@ export default function ServicesTab({ professionalId }: ServicesTabProps) {
             <div className="text-xl font-extrabold text-foreground">
               ${subtotalPrice.toFixed(2)}{" "}
               <span className="text-xs font-normal text-muted-foreground">
-                (+10% platform fee at checkout)
+                (any platform fee is shown before you pay)
               </span>
             </div>
           </div>

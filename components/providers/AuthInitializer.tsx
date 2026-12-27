@@ -48,14 +48,18 @@ export function AuthInitializer() {
           const session = await response.json();
           if (session?.isAuthenticated && session?.token) {
             saveToken(session.token);
-            if (session.user) {
-              saveUser(session.user);
+            // The cookie copy is a login-time snapshot; anything stored since then is newer.
+            const sameUser =
+              savedUser && (!savedUser._id || !session.user?._id || savedUser._id === session.user._id);
+            const mergedUser = sameUser ? { ...session.user, ...savedUser } : session.user || savedUser;
+            if (mergedUser) {
+              saveUser(mergedUser);
             }
             dispatch(
               hydrate({
                 token: session.token,
                 refreshToken: savedRefreshToken || null,
-                user: session.user || savedUser || null,
+                user: mergedUser || null,
               })
             );
           }

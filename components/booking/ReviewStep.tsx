@@ -1,4 +1,5 @@
-import { Check, Calendar, Clock, MapPin, Sparkles, ShieldCheck } from "lucide-react";
+import { Check, Calendar, Clock, Sparkles, ShieldCheck } from "lucide-react";
+import ChairImage from "@/components/shared/ChairImage";
 import { ServiceItem } from "./ServiceStep";
 
 interface ReviewStepProps {
@@ -9,6 +10,7 @@ interface ReviewStepProps {
   subtotal: number;
   discount: number;
   platformFee?: number;
+  feePercentage?: number;
   total: number;
   handleConfirmBooking: () => void;
   isSubmitting?: boolean;
@@ -21,21 +23,16 @@ export default function ReviewStep({
   proData,
   subtotal,
   discount,
-  platformFee,
+  platformFee = 0,
+  feePercentage = 0,
   total,
   handleConfirmBooking,
   isSubmitting = false,
 }: ReviewStepProps) {
-  const calculatedFee =
-    platformFee !== undefined
-      ? platformFee
-      : Math.round(subtotal * 0.10 * 100) / 100;
-  const proName = proData?.name || "Professional Specialist";
-  const proTitle = proData?.title || "Master Barber & Grooming Specialist";
+  const proName = proData?.name || "Professional";
+  const proTitle = proData?.title || "";
   const proAvatar =
-    proData?.avatar ||
-    "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80";
-  const proLocation = proData?.location || "Springfield, Oregon";
+    proData?.avatar || "";
 
   const isConfirmDisabled = selectedServices.length === 0 || !selectedDate || !selectedTime || isSubmitting;
 
@@ -54,11 +51,7 @@ export default function ReviewStep({
         {/* Professional Summary */}
         <div className="flex items-center gap-4 pb-5 border-b border-border/60">
           <div className="relative w-14 h-14 rounded-2xl overflow-hidden border border-border shrink-0 bg-muted">
-            <img
-              src={proAvatar}
-              alt={proName}
-              className="w-full h-full object-cover"
-            />
+            <ChairImage src={proAvatar} alt={proName} size="sm" />
           </div>
           <div>
             <span className="text-[10px] font-bold text-[#D99722] uppercase tracking-wider block mb-0.5">
@@ -105,7 +98,7 @@ export default function ReviewStep({
             <Clock className="w-4 h-4 text-[#D99722] shrink-0" />
             <div>
               <span className="text-[10px] text-muted-foreground uppercase block">Time Slot</span>
-              <span className="font-bold text-foreground">{selectedTime || "10:30 AM"}</span>
+              <span className="font-bold text-foreground">{selectedTime}</span>
             </div>
           </div>
         </div>
@@ -127,10 +120,10 @@ export default function ReviewStep({
           <div className="flex justify-between items-center text-muted-foreground">
             <span className="flex items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5 text-[#D99722]" />
-              <span>Platform Fee (10%)</span>
+              <span>Platform Fee ({feePercentage}%)</span>
             </span>
             <span className="font-bold text-foreground">
-              ${calculatedFee.toFixed(2)} USD
+              ${platformFee.toFixed(2)} USD
             </span>
           </div>
         </div>
@@ -142,8 +135,14 @@ export default function ReviewStep({
           </span>
         </div>
 
-        <p className="text-[11px] text-muted-foreground/80 leading-tight">
-          Includes 10% platform fee for secure booking protection and reservation guarantee.
+      </div>
+
+      {/* Slot hold */}
+      <div className="flex items-start gap-3 p-4 rounded-xl border border-[#D99722]/30 bg-[#D99722]/5">
+        <Clock className="w-4 h-4 text-[#D99722] shrink-0 mt-0.5" />
+        <p className="text-xs text-foreground leading-relaxed">
+          When you continue, we hold this time for you for <strong>15 minutes</strong> while you pay. If payment is not
+          completed in time, the slot opens up again for others.
         </p>
       </div>
 
@@ -168,12 +167,12 @@ export default function ReviewStep({
         {isSubmitting ? (
           <>
             <div className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
-            <span>Confirming Booking...</span>
+            <span>Reserving your time...</span>
           </>
         ) : (
           <>
             <Sparkles className="w-4 h-4" />
-            <span>Confirm Booking (${total})</span>
+            <span>Continue to payment (${total.toFixed(2)})</span>
           </>
         )}
       </button>

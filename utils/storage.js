@@ -1,3 +1,5 @@
+import { resolveSiteRole } from "./accountHome";
+
 // Storage utility for seamless authentication persistence across client and server
 let inMemoryToken = null;
 let inMemoryRefreshToken = null;
@@ -87,7 +89,9 @@ export const saveUser = (user) => {
       localStorage.setItem("realState-user", userStr);
     } catch {}
 
-    const role = (user.role || (typeof user === "object" && user.user?.role) || "").toLowerCase().trim();
+    // The role cookie holds the site area (customer | professional | business), not the raw backend
+    // role: the backend uses "professional" for salon owners too, accountType tells them apart.
+    const role = resolveSiteRole(user.role || user.accountType ? user : user.user) || "";
     if (role) {
       try {
         localStorage.setItem("salon-role", role);

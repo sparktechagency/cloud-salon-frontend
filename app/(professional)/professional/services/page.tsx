@@ -1,13 +1,14 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState } from "react";
+import { useSelector } from "react-redux";
 import Image from "next/image";
+import ServiceForm, { ServiceItem } from "@/components/services/ServiceForm";
+import { resolveAccountType } from "@/utils/accountHome";
 import {
   Plus,
-  Check,
   Edit2,
   Trash2,
-  Loader2,
   AlertCircle,
   Scissors,
   Tag,
@@ -22,35 +23,9 @@ import {
 } from "@/components/ui/dialog";
 import {
   useGetMyServicesQuery,
-  useCreateServicesMutation,
-  useUpdateServicesMutation,
   useDeleteServicesMutation,
 } from "@/features/services/servicesApi";
-import { useGetAllCategoryQuery } from "@/features/category/category";
 import { ListSkeleton } from "@/components/ui/skeleton";
-
-interface CategoryObj {
-  _id?: string;
-  name?: string;
-  image?: string;
-  parentCategory?: string | { _id?: string; name?: string } | null;
-}
-
-interface ServiceItem {
-  _id: string;
-  name: string;
-  category?: CategoryObj | string;
-  subCategory?: CategoryObj | string | null;
-  description: string;
-  priceInUSD: number;
-  durationInMinutes: number;
-  requiredResources?: string[];
-  workingRadiusKm?: number | null;
-  status?: string;
-  uid?: string;
-}
-
-const DEFAULT_CATEGORY_ID = "6abb2405117b01da294bc736";
 
 export default function ProfessionalServicesPage() {
   const {
@@ -61,11 +36,8 @@ export default function ProfessionalServicesPage() {
     refetch,
   } = useGetMyServicesQuery({});
 
-  const { data: categoriesRes } = useGetAllCategoryQuery({});
-
-  const [createService, { isLoading: isCreating }] = useCreateServicesMutation();
-  const [updateService, { isLoading: isUpdating }] = useUpdateServicesMutation();
   const [deleteService, { isLoading: isDeleting }] = useDeleteServicesMutation();
+  const user = useSelector((state: { auth?: { user?: any } }) => state.auth?.user);
 
   const servicesList: ServiceItem[] = Array.isArray(servicesRes?.data)
     ? servicesRes.data
@@ -73,81 +45,11 @@ export default function ProfessionalServicesPage() {
     ? servicesRes
     : [];
 
-  const categoriesList: CategoryObj[] = Array.isArray(categoriesRes?.data)
-    ? categoriesRes.data
-    : Array.isArray(categoriesRes)
-    ? categoriesRes
-    : [];
-
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [modalMode, setModalMode] = useState<"add" | "edit">("add");
-  const [editingServiceId, setEditingServiceId] = useState<string | null>(null);
+  const [editingService, setEditingService] = useState<ServiceItem | null>(null);
 
-  // Form state according to exact API requirements
-  const [form, setForm] = useState({
-    name: "",
-    category: DEFAULT_CATEGORY_ID,
-    subCategory: "",
-    description: "",
-    priceInUSD: "75",
-    durationInMinutes: "90",
-    requiredResources: "",
-    workingRadiusKm: "",
-  });
-
-  const topCategories = categoriesList.filter((c) => !c.parentCategory);
-  const subCategories = categoriesList.filter((c) => {
-    const parentId =
-      typeof c.parentCategory === "object"
-        ? c.parentCategory?._id
-        : c.parentCategory;
-    return parentId && parentId === form.category;
-  });
-
-  const handleOpenAdd = () => {
-    const firstCatId = (topCategories[0] || categoriesList[0])?._id || DEFAULT_CATEGORY_ID;
-    setForm({
-      name: "",
-      category: firstCatId,
-      subCategory: "",
-      description: "",
-      priceInUSD: "75",
-      durationInMinutes: "90",
-      requiredResources: "",
-      workingRadiusKm: "",
-    });
-    setEditingServiceId(null);
-    setModalMode("add");
-    setIsModalOpen(true);
-  };
-
-  const handleOpenEdit = (service: ServiceItem) => {
-    const catId =
-      typeof service.category === "object"
-        ? service.category?._id || DEFAULT_CATEGORY_ID
-        : service.category || DEFAULT_CATEGORY_ID;
-    const subCatId =
-      typeof service.subCategory === "object"
-        ? service.subCategory?._id || ""
-        : service.subCategory || "";
-
-    setForm({
-      name: service.name || "",
-      category: catId,
-      subCategory: subCatId,
-      description: service.description || "",
-      priceInUSD: String(service.priceInUSD ?? 75),
-      durationInMinutes: String(service.durationInMinutes ?? 90),
-      requiredResources: Array.isArray(service.requiredResources)
-        ? service.requiredResources.join(", ")
-        : "",
-      workingRadiusKm:
-        service.workingRadiusKm !== undefined && service.workingRadiusKm !== null
-          ? String(service.workingRadiusKm)
-          : "",
-    });
-    setEditingServiceId(service._id);
-    setModalMode("edit");
+  const openForm = (service: ServiceItem | null) => {
+    setEditingService(service);
     setIsModalOpen(true);
   };
 
@@ -159,58 +61,6 @@ export default function ProfessionalServicesPage() {
     } catch (err: any) {
       console.error("Failed to delete service:", err);
       toast.error(err?.data?.message || err?.message || "Failed to delete service.");
-    }
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!form.name.trim()) {
-      toast.error("Please enter a service name");
-      return;
-    }
-    if (!form.description.trim()) {
-      toast.error("Please enter a service description");
-      return;
-    }
-
-    const requiredResourcesArr = form.requiredResources
-      .split(",")
-      .map((r) => r.trim())
-      .filter(Boolean);
-
-    const payload: Record<string, any> = {
-      name: form.name.trim(),
-      category: form.category || DEFAULT_CATEGORY_ID,
-      description: form.description.trim(),
-      priceInUSD: Number(form.priceInUSD) || 0,
-      durationInMinutes: Number(form.durationInMinutes) || 30,
-      requiredResources: requiredResourcesArr,
-    };
-    if (form.subCategory) {
-      payload.subCategory = form.subCategory;
-    } else if (modalMode === "edit") {
-      payload.subCategory = null;
-    }
-    if (form.workingRadiusKm !== "") {
-      payload.workingRadiusKm = Number(form.workingRadiusKm) || 0;
-    }
-
-    try {
-      if (modalMode === "add") {
-        const res = await createService(payload).unwrap();
-        toast.success(res?.message || "Service created successfully!");
-      } else if (modalMode === "edit" && editingServiceId) {
-        const res = await updateService({
-          id: editingServiceId,
-          data: payload,
-        }).unwrap();
-        toast.success(res?.message || "Service updated successfully!");
-      }
-      setIsModalOpen(false);
-    } catch (err: any) {
-      console.error("Failed to save service:", err);
-      toast.error(err?.data?.message || err?.message || "Failed to save service.");
     }
   };
 
@@ -232,7 +82,7 @@ export default function ProfessionalServicesPage() {
         <div>
           <button
             type="button"
-            onClick={handleOpenAdd}
+            onClick={() => openForm(null)}
             className="px-4 py-2.5 rounded-sm bg-[#D99722] hover:bg-[#8F6929] text-white text-xs sm:text-sm font-medium transition-colors cursor-pointer flex items-center gap-2 shadow-xs active:scale-[0.98]"
           >
             <Plus className="w-4 h-4" />
@@ -270,7 +120,7 @@ export default function ProfessionalServicesPage() {
               No services added yet
             </h3>
             <p className="text-xs text-muted-foreground max-w-sm">
-              Click &quot;Add Service&quot; above to create your first salon service.
+              Click &quot;Add Service&quot; above to create your first service.
             </p>
           </div>
         </div>
@@ -346,7 +196,7 @@ export default function ProfessionalServicesPage() {
 
                   <button
                     type="button"
-                    onClick={() => handleOpenEdit(service)}
+                    onClick={() => openForm(service)}
                     className="px-3.5 py-2 rounded bg-secondary hover:bg-secondary/80 text-foreground text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 border border-border"
                   >
                     <Edit2 className="w-3.5 h-3.5 text-foreground" />
@@ -371,175 +221,19 @@ export default function ProfessionalServicesPage() {
 
       {/* SHADCN DIALOG MODAL FOR ADD / EDIT SERVICE */}
       <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
-        <DialogContent className="sm:max-w-xl bg-card border border-border p-6 sm:p-8 rounded-lg shadow-lg text-card-foreground">
+        <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto bg-card border border-border p-6 sm:p-8 rounded-lg shadow-lg text-card-foreground">
           <DialogHeader className="text-left space-y-1 pb-2">
             <DialogTitle className="font-bold text-xl sm:text-2xl text-foreground">
-              {modalMode === "add" ? "Create Service" : "Edit Service Details"}
+              {editingService ? "Edit Service" : "Create Service"}
             </DialogTitle>
           </DialogHeader>
-
-          <form onSubmit={handleSubmit} className="space-y-5 pt-2">
-            {/* Field 1: Service Name */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground block">
-                Service Name <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="e.g. Hydrating Keratin Hair Spa & Blow Dry"
-                className="w-full bg-background border border-input rounded-sm px-4 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
-              />
-            </div>
-
-            {/* Field 2: Category */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground block">
-                Category <span className="text-red-500">*</span>
-              </label>
-              <select
-                value={form.category}
-                onChange={(e) => setForm({ ...form, category: e.target.value, subCategory: "" })}
-                className="w-full bg-background border border-input rounded-sm px-4 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring"
-              >
-                {(topCategories.length > 0 ? topCategories : categoriesList).length > 0 ? (
-                  (topCategories.length > 0 ? topCategories : categoriesList).map((cat) => (
-                    <option key={cat._id} value={cat._id}>
-                      {cat.name || cat._id}
-                    </option>
-                  ))
-                ) : (
-                  <option value={DEFAULT_CATEGORY_ID}>Hair Care</option>
-                )}
-              </select>
-            </div>
-
-            {/* Field 2b: Subcategory */}
-            {subCategories.length > 0 && (
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground block">
-                  Subcategory <span className="text-muted-foreground font-normal">(Optional)</span>
-                </label>
-                <select
-                  value={form.subCategory}
-                  onChange={(e) => setForm({ ...form, subCategory: e.target.value })}
-                  className="w-full bg-background border border-input rounded-sm px-4 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring"
-                >
-                  <option value="">None</option>
-                  {subCategories.map((sub) => (
-                    <option key={sub._id} value={sub._id}>
-                      {sub.name || sub._id}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {/* Field 3: Description */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground block">
-                Description <span className="text-red-500">*</span>
-              </label>
-              <textarea
-                rows={3}
-                required
-                value={form.description}
-                onChange={(e) => setForm({ ...form, description: e.target.value })}
-                placeholder="Deep-conditioning keratin treatment to restore moisture and shine..."
-                className="w-full bg-background border border-input rounded-sm px-4 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground resize-none"
-              />
-            </div>
-
-            {/* Field 4 & 5 Grid: Price & Duration */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground block">
-                  Price ($) <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  required
-                  value={form.priceInUSD}
-                  onChange={(e) => setForm({ ...form, priceInUSD: e.target.value })}
-                  placeholder="75.00"
-                  className="w-full bg-background border border-input rounded-sm px-4 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground block">
-                  Duration (Minutes) <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="number"
-                  required
-                  value={form.durationInMinutes}
-                  onChange={(e) => setForm({ ...form, durationInMinutes: e.target.value })}
-                  placeholder="90"
-                  className="w-full bg-background border border-input rounded-sm px-4 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
-                />
-              </div>
-            </div>
-
-            {/* Field 6 & 7: Required Workspace Resources & Radius */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground block">
-                  Required Resources <span className="text-muted-foreground font-normal">(comma-separated)</span>
-                </label>
-                <input
-                  type="text"
-                  value={form.requiredResources}
-                  onChange={(e) => setForm({ ...form, requiredResources: e.target.value })}
-                  placeholder="e.g. wash_basin, styling_chair"
-                  className="w-full bg-background border border-input rounded-sm px-4 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground block">
-                  Working Radius Override (km)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={form.workingRadiusKm}
-                  onChange={(e) => setForm({ ...form, workingRadiusKm: e.target.value })}
-                  placeholder="Uses profile radius (25 km)"
-                  className="w-full bg-background border border-input rounded-sm px-4 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
-                />
-              </div>
-            </div>
-
-            {/* Submit & Cancel Actions */}
-            <div className="pt-4 flex items-center gap-3 border-t border-border">
-              <button
-                type="submit"
-                disabled={isCreating || isUpdating}
-                className="px-6 py-2.5 rounded-sm bg-[#D99722] hover:bg-[#8F6929] text-white text-sm font-medium transition-colors cursor-pointer shadow-xs active:scale-[0.98] flex items-center gap-2 disabled:opacity-50"
-              >
-                {isCreating || isUpdating ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Saving...</span>
-                  </>
-                ) : (
-                  <span>{modalMode === "add" ? "Create Service" : "Save Changes"}</span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="px-5 py-2.5 rounded-sm bg-secondary border border-border text-muted-foreground hover:text-foreground text-sm font-medium transition-colors cursor-pointer"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
+          <ServiceForm
+            key={editingService?._id || "new"}
+            service={editingService}
+            showRadius={resolveAccountType(user) === "independent_professional"}
+            onSaved={() => setIsModalOpen(false)}
+            onCancel={() => setIsModalOpen(false)}
+          />
         </DialogContent>
       </Dialog>
     </div>

@@ -21,7 +21,7 @@ export default function StepMedia({
     <div className="space-y-5 animate-in fade-in duration-200 pt-2">
       <div className="space-y-3">
         <label className="text-xs font-semibold text-foreground block">
-          Salon Interior &amp; Gallery Photos
+          Salon Interior &amp; Gallery Photos <span className="font-normal text-muted-foreground">(optional, you can add them later)</span>
         </label>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

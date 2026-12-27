@@ -39,27 +39,22 @@ function DiscoverContent() {
   };
 
   const handleSearch = () => {
-    const params = new URLSearchParams();
-
-    if (searchQuery.trim()) {
-      params.set("searchTerm", searchQuery.trim());
-    }
-    if (locationAddress.trim()) {
-      params.set("loc", locationAddress.trim());
-    }
-    if (latitude) {
-      params.set("latitude", String(latitude));
-    }
-    if (longitude) {
-      params.set("longitude", String(longitude));
-    }
-
-    router.push(`/search?${params.toString()}`);
+    // Keep the tab and the type / age filters; only the search itself changes.
+    const params = new URLSearchParams(searchParams.toString());
+    ["q", "location", "page"].forEach((key) => params.delete(key));
+    Object.entries({
+      searchTerm: searchQuery.trim(),
+      loc: locationAddress.trim(),
+      latitude: latitude ? String(latitude) : "",
+      longitude: longitude ? String(longitude) : "",
+    }).forEach(([key, value]) => (value ? params.set(key, value) : params.delete(key)));
+    router.push(`/discover?${params.toString()}`);
   };
 
   const handleTabChange = (newTab: string) => {
     const params = new URLSearchParams(searchParams.toString());
     params.set("tab", newTab);
+    params.delete("page");
     router.push(`/discover?${params.toString()}`, { scroll: false });
   };
 

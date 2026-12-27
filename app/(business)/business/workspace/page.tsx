@@ -450,10 +450,10 @@ export default function BusinessWorkspacePage() {
                       <>
                         <button
                           type="button"
-                          disabled={isUpdating}
+                          disabled={isUpdating || rental.paymentStatus !== "paid"}
                           onClick={() => openConfirmation(rental._id, "confirmed", chairName)}
                           className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1 shadow-xs disabled:opacity-50"
-                          title="Approve Request"
+                          title={rental.paymentStatus === "paid" ? "Approve Request" : "Waiting for payment"}
                         >
                           <CheckCircle className="w-3.5 h-3.5" />
                           <span>Approve</span>

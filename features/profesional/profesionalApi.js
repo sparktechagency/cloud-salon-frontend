@@ -58,6 +58,8 @@ export const profesionalApi = baseApi.injectEndpoints({
             query: ({ professionalId }) => ({
                 url: `/services/professional/${professionalId}`,
                 method: "GET",
+                // The API pages by 10; booking needs the whole list.
+                params: { limit: 100 },
             }),
             providesTags: ["professional"]
         }),
@@ -87,9 +89,14 @@ export const profesionalApi = baseApi.injectEndpoints({
         }),
 
         getProfessionalAvailability: builder.query({
-            query: ({ userId, date }) => ({
-                url: `/professionals/${userId}/availability?date=${date}`,
+            query: ({ userId, date, services, duration }) => ({
+                url: `/professionals/${userId}/availability`,
                 method: "GET",
+                params: {
+                    date,
+                    ...(services?.length ? { services: services.join(",") } : {}),
+                    ...(duration ? { duration } : {}),
+                },
             }),
             providesTags: ["professional"]
         }),

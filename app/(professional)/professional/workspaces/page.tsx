@@ -1,5 +1,5 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import ChairsSpacePage from "@/app/(business)/business/chairs-space/page";
-
-export default ChairsSpacePage;
+export default function WorkspacesRedirect() {
+  redirect("/professional/workspace");
+}

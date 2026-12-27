@@ -6,12 +6,11 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useSelector } from "react-redux";
 import { Menu, Bell } from "lucide-react";
-import { DashboardConfig } from "./nav-config";
+import { RoleType, ROLE_BADGE_COLORS } from "./nav-config";
 import ThemeToggle from "@/components/shared/theme-toggle";
 import { Combobox } from "@/components/ui/combobox";
 import { useGetMyProfileQuery } from "@/features/profile/profileApi";
 import { useGetAllNotificationQuery } from "@/features/notification/notificationApi";
-import { getUser } from "@/utils/storage";
 
 const languageOptions = [
   { value: "en", label: "English" },
@@ -19,15 +18,15 @@ const languageOptions = [
 ];
 
 interface DashboardHeaderProps {
-  config: DashboardConfig;
+  role: RoleType;
+  accountLabel: string;
   onOpenMobileMenu: () => void;
-  isSalonOwner?: boolean;
 }
 
 export default function DashboardHeader({
-  config,
+  role,
+  accountLabel,
   onOpenMobileMenu,
-  isSalonOwner: propIsSalonOwner,
 }: DashboardHeaderProps) {
   const pathname = usePathname();
   const token = useSelector((state: { auth?: { token?: string | null; user?: any } }) => state.auth?.token);
@@ -52,42 +51,7 @@ export default function DashboardHeader({
 
   const { data: profileResponse } = useGetMyProfileQuery(undefined);
   const profileData = profileResponse?.data;
-  const storedUser = typeof window !== "undefined" ? getUser() : null;
-  const storedDisplayName = typeof window !== "undefined" ? localStorage.getItem("userDisplayName") : null;
-  const currentUser = profileData || user || storedUser;
-
-  const isSalonOwnerFromApi =
-    profileData?.isSalonOwner ??
-    profileData?.user?.isSalonOwner ??
-    profileResponse?.data?.isSalonOwner ??
-    profileResponse?.data?.user?.isSalonOwner ??
-    profileResponse?.isSalonOwner;
-  const isSalonOwnerFromUser = currentUser?.isSalonOwner ?? currentUser?.user?.isSalonOwner;
-  const storedIsSalonOwner = typeof window !== "undefined" ? localStorage.getItem("isSalonOwner") : null;
-
-  const isSalonOwner = Boolean(
-    propIsSalonOwner !== undefined
-      ? propIsSalonOwner
-      : isSalonOwnerFromApi !== undefined
-      ? isSalonOwnerFromApi
-      : isSalonOwnerFromUser !== undefined
-      ? isSalonOwnerFromUser
-      : storedIsSalonOwner !== null
-      ? storedIsSalonOwner === "true"
-      : false
-  );
-
-  const displayRole = isSalonOwner
-    ? "Salon Owner"
-    : currentUser?.role || config.role;
-
-  const roleBadgeText = isSalonOwner
-    ? "SALON OWNER"
-    : config.role.toUpperCase();
-
-  const roleBadgeColor = isSalonOwner
-    ? "bg-amber-500/15 text-amber-600 border-amber-500/30"
-    : config.roleBadgeColor;
+  const currentUser = profileData || user;
 
   const { data: notificationRes } = useGetAllNotificationQuery(undefined, {
     pollingInterval: 60000,
@@ -108,11 +72,11 @@ export default function DashboardHeader({
 
   const displayName = currentUser?.firstName
     ? `${currentUser.firstName} ${currentUser.lastName || ''}`.trim()
-    : storedDisplayName || currentUser?.name || (currentUser?.email?.split('@')[0] || "Business Professional");
+    : currentUser?.name || (currentUser?.email?.split('@')[0] || accountLabel);
 
   const initial = currentUser?.firstName
     ? currentUser.firstName[0].toUpperCase()
-    : (displayName[0] ? displayName[0].toUpperCase() : "B");
+    : (displayName[0] ? displayName[0].toUpperCase() : "");
 
   const isServicesActive = pathname.startsWith("/services");
   const isProfessionalsActive = pathname.startsWith("/professionals");
@@ -144,9 +108,9 @@ export default function DashboardHeader({
         </button>
 
         <span
-          className={`hidden xs:inline-flex items-center px-2.5 py-1 text-[10px] sm:text-xs font-semibold rounded-full border shrink-0 ${roleBadgeColor}`}
+          className={`hidden xs:inline-flex items-center px-2.5 py-1 text-[10px] sm:text-xs font-semibold uppercase rounded-full border shrink-0 ${ROLE_BADGE_COLORS[role]}`}
         >
-          {roleBadgeText}
+          {accountLabel}
         </span>
       </div>
 
@@ -193,7 +157,7 @@ export default function DashboardHeader({
 
         {/* Notifications Icon */}
         <Link
-          href={`/${config.role}/notifications`}
+          href={`/${role}/notifications`}
           className="relative p-2 sm:p-2.5 rounded-xl text-foreground hover:bg-accent border border-transparent hover:border-border transition-all cursor-pointer block shrink-0"
           aria-label="Notifications"
         >
@@ -221,7 +185,7 @@ export default function DashboardHeader({
             <span className="text-sm font-semibold text-foreground notranslate" translate="no">
               {displayName}
             </span>
-            <span className="text-xs text-muted-foreground capitalize">{displayRole}</span>
+            <span className="text-xs text-muted-foreground ">{accountLabel}</span>
           </div>
         </div>
       </div>

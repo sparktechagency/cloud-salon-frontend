@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect, Suspense } from "react";
 import Image from "next/image";
+import ChairImage from "@/components/shared/ChairImage";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -157,7 +158,7 @@ function ProfessionalMessagesContent() {
       return {
         id: chat?._id,
         name: "Customer",
-        avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80",
+        avatar: "",
         isOnline: false,
       };
     }
@@ -168,7 +169,7 @@ function ProfessionalMessagesContent() {
 
     const p = customerParticipant || chat.participants[0];
     const name = `${p.firstName || ""} ${p.lastName || ""}`.trim() || p.email || "Customer";
-    const avatar = p.image || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80";
+    const avatar = p.image || "";
 
     return {
       id: p._id,
@@ -422,13 +423,9 @@ function ProfessionalMessagesContent() {
                         {/* Avatar */}
                         <div className="relative shrink-0">
                           <div className="w-11 h-11 rounded-full overflow-hidden relative bg-muted border border-border">
-                            <Image
+                            <ChairImage
                               src={participant.avatar}
-                              alt={participant.name}
-                              fill
-                              className="object-cover"
-                              unoptimized
-                            />
+                              alt={participant.name} size="sm" fallbackIcon={<User className="w-4 h-4 text-muted-foreground" />} />
                           </div>
                           {chat.unreadCount && chat.unreadCount > 0 ? (
                             <span className="absolute -top-1 -right-1 bg-primary text-primary-foreground text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center ring-2 ring-background">
@@ -484,13 +481,9 @@ function ProfessionalMessagesContent() {
                 <div className="flex items-center justify-between pb-4 border-b border-border">
                   <div className="flex items-center gap-3">
                     <div className="relative w-10 h-10 rounded-full overflow-hidden bg-muted shrink-0 border border-border">
-                      <Image
+                      <ChairImage
                         src={activeParticipant.avatar}
-                        alt={activeParticipant.name}
-                        fill
-                        className="object-cover"
-                        unoptimized
-                      />
+                        alt={activeParticipant.name} size="sm" fallbackIcon={<User className="w-4 h-4 text-muted-foreground" />} />
                     </div>
                     <div>
                       <h3 className="font-semibold text-sm sm:text-base text-foreground">

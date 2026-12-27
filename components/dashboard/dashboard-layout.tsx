@@ -1,15 +1,15 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { useRouter } from "next/navigation";
-import { Sparkles } from "lucide-react";
 import DashboardSidebar from "./sidebar";
 import DashboardHeader from "./header";
-import { DASHBOARD_CONFIGS, RoleType, getProfessionalNavItems } from "./nav-config";
-import { useGetMyProfileQuery } from "@/features/profile/profileApi";
-import { hydrate, setUser } from "@/features/auth/authSlice";
+import { getAccountLabel, getNavItems, RoleType } from "./nav-config";
+import { useDashboardAccount } from "./useDashboardAccount";
+import { hydrate } from "@/features/auth/authSlice";
 import { getUser, getToken, getRefreshToken, saveUser } from "@/utils/storage";
+import { mapPathToSiteRole } from "@/utils/accountHome";
 
 interface DashboardLayoutProps {
   role: RoleType;
@@ -21,15 +21,12 @@ export default function DashboardLayout({
   children,
 }: DashboardLayoutProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  // The account comes from browser storage, so the server cannot render its menu.
   const [isMounted, setIsMounted] = useState(false);
+  useEffect(() => setIsMounted(true), []);
   const router = useRouter();
   const dispatch = useDispatch();
   const user = useSelector((state: { auth?: { token?: string | null; user?: any } }) => state.auth?.user);
-  const profileSyncedRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
 
   // Eagerly restore auth state from localStorage on client mount if state is empty
   useEffect(() => {
@@ -48,123 +45,48 @@ export default function DashboardLayout({
     }
   }, [user, dispatch]);
 
-  const token = useSelector((state: { auth?: { token?: string | null; user?: any } }) => state.auth?.token);
-  const { data: profileResponse, isLoading: isProfileLoading } = useGetMyProfileQuery(undefined, {
-    skip: !token && !user,
-  });
+  const { token, account, accountType, siteRole, isDeskStaff, providesServices } = useDashboardAccount();
 
-  const profileData = profileResponse?.data || profileResponse;
-  const isSalonOwnerFromApi =
-    profileData?.isSalonOwner ??
-    profileData?.user?.isSalonOwner ??
-    profileResponse?.data?.isSalonOwner ??
-    profileResponse?.data?.user?.isSalonOwner ??
-    profileResponse?.isSalonOwner;
-
-  const storedUser = typeof window !== "undefined" ? getUser() : null;
-  const currentUser = user || storedUser;
-  const isSalonOwnerFromUser = currentUser?.isSalonOwner ?? currentUser?.user?.isSalonOwner;
-  const storedIsSalonOwner = typeof window !== "undefined" ? localStorage.getItem("isSalonOwner") : null;
-
-  const isSalonOwner = Boolean(
-    isSalonOwnerFromApi !== undefined
-      ? isSalonOwnerFromApi
-      : isSalonOwnerFromUser !== undefined
-        ? isSalonOwnerFromUser
-        : storedIsSalonOwner !== null
-          ? storedIsSalonOwner === "true"
-          : false
-  );
-
+  // Keep the stored user in step with the profile: the menu, middleware cookie and login all read it.
+  const accountKey = account
+    ? [account._id, account.firstName, account.lastName, account.image, account.accountType, account.isSalonOwner].join("|")
+    : "";
   useEffect(() => {
-    if (profileData && typeof window !== "undefined") {
-      const salonOwnerBool =
-        profileData.isSalonOwner ??
-        profileData.user?.isSalonOwner ??
-        profileResponse?.data?.isSalonOwner ??
-        profileResponse?.isSalonOwner;
+    if (!token || !account) return;
+    localStorage.setItem("userDisplayName", `${account.firstName || ""} ${account.lastName || ""}`.trim());
+    // Not setUser: that clears the API cache, which would drop the requests this page has just started.
+    saveUser(account);
+    dispatch(hydrate({ token, refreshToken: getRefreshToken(), user: account }));
+    // accountKey covers every field that matters here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, accountKey, dispatch]);
 
-      if (salonOwnerBool !== undefined) {
-        localStorage.setItem("isSalonOwner", String(salonOwnerBool));
-      }
-
-      const fullName = profileData.firstName
-        ? `${profileData.firstName} ${profileData.lastName || ""}`.trim()
-        : profileData.name || (profileData.user?.firstName ? `${profileData.user.firstName} ${profileData.user.lastName || ""}`.trim() : "");
-      if (fullName) {
-        localStorage.setItem("userDisplayName", fullName);
-      }
-
-      const syncKey = `${profileData._id || profileData.id || ""}_${salonOwnerBool}_${fullName}`;
-      if (profileSyncedRef.current !== syncKey) {
-        profileSyncedRef.current = syncKey;
-        const currentStored = getUser() || {};
-        const updatedUser = {
-          ...currentStored,
-          ...profileData,
-          isSalonOwner: salonOwnerBool !== undefined ? Boolean(salonOwnerBool) : currentStored.isSalonOwner,
-        };
-        saveUser(updatedUser);
-        if (!user?.firstName || user.firstName !== profileData.firstName || user.isSalonOwner !== salonOwnerBool) {
-          dispatch(setUser(updatedUser));
-        }
-      }
-    }
-  }, [profileData, profileResponse, dispatch]);
-
+  // Same rule as middleware: each account lives in one area.
   useEffect(() => {
-    const userRoles: string[] = Array.isArray(user?.roles) && user.roles.length
-      ? user.roles
-      : user?.role
-        ? [user.role]
-        : [];
-    const canAccessBusiness =
-      isSalonOwner ||
-      userRoles.includes("business") ||
-      userRoles.includes("salon_owner") ||
-      userRoles.includes("salon_manager") ||
-      userRoles.includes("receptionist");
-    const canAccessProfessional =
-      userRoles.includes("professional") ||
-      userRoles.includes("business") ||
-      userRoles.includes("salon_owner") ||
-      userRoles.includes("salon_employee");
+    if (!siteRole || siteRole === role) return;
+    saveUser(account);
+    router.replace(mapPathToSiteRole(`${window.location.pathname}${window.location.search}`, siteRole));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [siteRole, role, router]);
 
-    if (user?.role) {
-      if (role === "business" && canAccessBusiness) return;
-      if (role === "professional" && canAccessProfessional) return;
-      if (role === "customer" && userRoles.includes("customer")) return;
-
-      const targetDashboard = canAccessProfessional
-        ? "/professional/dashboard"
-        : "/customer/overview";
-      router.replace(targetDashboard);
-    }
-  }, [user, role, isSalonOwner, router]);
-
-  const config = DASHBOARD_CONFIGS[role] || DASHBOARD_CONFIGS.customer;
-  const navItems = role === "professional"
-    ? getProfessionalNavItems(isSalonOwner)
-    : config.navItems;
+  const navItems = isMounted ? getNavItems(role, { accountType, isDeskStaff, providesServices }) : [];
 
   return (
     <div className="min-h-screen bg-background text-foreground transition-colors duration-200">
       {/* Sidebar Navigation */}
       <DashboardSidebar
-        role={role}
         navItems={navItems}
         isOpen={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
-        isSalonOwner={isSalonOwner}
       />
 
       {/* Main Content Wrapper (offsetted by sidebar width on desktop) */}
       <div className="flex flex-col flex-1 lg:pl-64 min-h-screen">
         {/* Header Topbar */}
         <DashboardHeader
-          config={config}
+          role={role}
+          accountLabel={isMounted ? getAccountLabel(accountType, isDeskStaff) : ""}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
-          isSalonOwner={isSalonOwner}
         />
 
         {/* Dynamic Page Content */}

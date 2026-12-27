@@ -18,11 +18,20 @@ import {
   useChangePasswordMutation,
 } from "@/features/profile/profileApi";
 import { PhoneInput } from "@/components/ui/phone-input";
+import AgeGroupPicker from "@/components/shared/AgeGroupPicker";
+import CategoryPicker, { toIdList } from "@/components/shared/CategoryPicker";
+import ChangeAccountType from "@/components/shared/ChangeAccountType";
+import { useUploadMutation } from "@/features/upload/uploadApi";
+import { getErrorMessage } from "@/utils/getErrorMessage";
 
-type SettingsTab = "Profile" | "Change Password";
+type SettingsTab = "Profile" | "Work on Cloud Salon" | "Change Password";
 
 export default function CustomerSettingsPage() {
   const [activeTab, setActiveTab] = useState<SettingsTab>("Profile");
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("tab") === "work") setActiveTab("Work on Cloud Salon");
+  }, []);
+  const [uploadImage, { isLoading: isUploadingPhoto }] = useUploadMutation();
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -45,6 +54,8 @@ export default function CustomerSettingsPage() {
     lastName: "",
     email: "",
     phone: "",
+    ageGroup: "",
+    preferredCategories: [] as string[],
   });
 
   // Sync profile data from API GET response
@@ -55,6 +66,8 @@ export default function CustomerSettingsPage() {
         lastName: profileData.lastName || "",
         email: profileData.email || "",
         phone: typeof profileData.phone === "object" ? profileData.phone?.number || "" : profileData.phone || "",
+        ageGroup: profileData.ageGroup || "",
+        preferredCategories: toIdList(profileData.preferredCategories),
       });
       if (profileData.image) {
         setAvatarPreview(profileData.image);
@@ -62,19 +75,24 @@ export default function CustomerSettingsPage() {
     }
   }, [profileData]);
 
-  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      if (!file.type.startsWith("image/")) {
-        toast.error("Please select a valid image file");
-        return;
-      }
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setAvatarPreview(reader.result as string);
-      };
-      reader.readAsDataURL(file);
-      toast.success("Profile photo preview updated!");
+    e.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      toast.error("Please select a valid image file");
+      return;
+    }
+    const body = new FormData();
+    body.append("image", file);
+    try {
+      const res = await uploadImage(body).unwrap();
+      const url = res?.data?.images?.[0];
+      if (!url) throw new Error("No image was returned");
+      setAvatarPreview(url);
+      toast.success("Photo uploaded. Save changes to use it.");
+    } catch (err: any) {
+      toast.error(getErrorMessage(err, "The photo could not be uploaded"));
     }
   };
 
@@ -88,18 +106,8 @@ export default function CustomerSettingsPage() {
           countryCode: profileData?.phone?.countryCode || "",
           number: profileForm.phone || "",
         },
-        address: {
-          line1: profileData?.address?.line1 || "",
-          line2: profileData?.address?.line2 || "",
-          city: profileData?.address?.city || "",
-          state: profileData?.address?.state || "",
-          country: profileData?.address?.country || "",
-          postalCode: profileData?.address?.postalCode || "",
-        },
-        location: {
-          type: profileData?.location?.type || "Point",
-          coordinates: profileData?.location?.coordinates || [0, 0],
-        },
+        ageGroup: profileForm.ageGroup || null,
+        preferredCategories: profileForm.preferredCategories,
       };
 
       const res = await updateMyProfile(payload).unwrap();
@@ -133,7 +141,7 @@ export default function CustomerSettingsPage() {
       <div className="flex flex-col md:flex-row gap-6 items-start">
         {/* Left Sidebar Menu */}
         <div className="w-full md:w-56 lg:w-64 shrink-0 bg-card border border-border rounded-lg overflow-hidden shadow-xs divide-y divide-border">
-          {(["Profile", "Change Password"] as SettingsTab[]).map((tab) => {
+          {(["Profile", "Work on Cloud Salon", "Change Password"] as SettingsTab[]).map((tab) => {
             const isActive = activeTab === tab;
             return (
               <button
@@ -199,7 +207,7 @@ export default function CustomerSettingsPage() {
                         onClick={() => fileInputRef.current?.click()}
                         className="px-4 py-1.5 rounded-xl bg-secondary hover:bg-secondary/80 text-secondary-foreground text-xs sm:text-sm font-medium transition-colors cursor-pointer border border-border"
                       >
-                        Change photo
+                        {isUploadingPhoto ? "Uploading..." : "Change photo"}
                       </button>
                     </div>
                   </div>
@@ -259,6 +267,28 @@ export default function CustomerSettingsPage() {
                         placeholder="Enter phone number"
                       />
                     </div>
+
+                    <div className="space-y-1.5 sm:col-span-2">
+                      <p className="text-xs font-semibold text-foreground">
+                        Age group{" "}
+                        <span className="text-muted-foreground font-normal">(we show services for this age first)</span>
+                      </p>
+                      <AgeGroupPicker
+                        single
+                        allLabel="All ages"
+                        value={profileForm.ageGroup ? [profileForm.ageGroup] : []}
+                        onChange={(keys) => setProfileForm((prev) => ({ ...prev, ageGroup: keys[0] || "" }))}
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <CategoryPicker
+                        entityType="service"
+                        label="Favourite service categories"
+                        allowRequests={false}
+                        value={profileForm.preferredCategories}
+                        onChange={(preferredCategories) => setProfileForm((prev) => ({ ...prev, preferredCategories }))}
+                      />
+                    </div>
                   </div>
 
                   {/* Save Action */}
@@ -266,7 +296,7 @@ export default function CustomerSettingsPage() {
                     <button
                       type="button"
                       onClick={handleSaveProfile}
-                      disabled={isUpdating}
+                      disabled={isUpdating || isUploadingPhoto}
                       className="px-6 py-3 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-medium transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-2"
                     >
                       {isUpdating && <Loader2 className="w-4 h-4 animate-spin" />}
@@ -281,8 +311,10 @@ export default function CustomerSettingsPage() {
 
 
           {/* ------------------------------------------------------------- */}
-          {/* TAB 4: SECURITY */}
+          {/* TAB 3: SECURITY */}
           {/* ------------------------------------------------------------- */}
+          {activeTab === "Work on Cloud Salon" && <ChangeAccountType />}
+
           {activeTab === "Change Password" && (
             <div className="space-y-6">
               <h2 className="font-bold text-xl sm:text-2xl text-foreground">
@@ -293,7 +325,7 @@ export default function CustomerSettingsPage() {
                 <div className="space-y-1">
                   <h4 className="font-bold text-sm text-foreground">Password</h4>
                   <p className="text-xs text-muted-foreground">
-                    Last changed 3 months ago
+                    Use at least 8 characters and do not reuse a password from another site.
                   </p>
                 </div>
                 <div className="pt-1">
@@ -336,8 +368,8 @@ export default function CustomerSettingsPage() {
               if (!passwordForm.newPassword.trim()) {
                 errors.newPassword = "New password is required";
                 isValid = false;
-              } else if (passwordForm.newPassword.length < 6) {
-                errors.newPassword = "Password must be at least 6 characters";
+              } else if (passwordForm.newPassword.length < 8) {
+                errors.newPassword = "Password must be at least 8 characters";
                 isValid = false;
               }
               if (!passwordForm.confirmPassword.trim()) {

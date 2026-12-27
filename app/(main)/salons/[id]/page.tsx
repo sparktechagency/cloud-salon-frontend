@@ -115,14 +115,14 @@ export default function SalonDetailsPage({ params }: { params: Promise<{ id: str
           ? pro.image
           : Array.isArray(roleRef.photos) && roleRef.photos.length > 0 && roleRef.photos[0]
             ? roleRef.photos[0]
-            : "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=600&q=80";
+            : "";
 
       return {
         id: pro._id || item._id,
         name: fullName,
-        role: roleRef.title || pro.role || "Specialist",
+        role: [item.providerTypeLabel, roleRef.title].filter(Boolean).join(" · ") || "Professional",
         avatar: avatarUrl,
-        rating: roleRef.avgRating !== undefined ? roleRef.avgRating : (pro.avgRating || 5.0),
+        rating: Number(roleRef.avgRating) || 0,
         reviewsCount: roleRef.totalReviews !== undefined ? roleRef.totalReviews : (pro.totalReviews || 0),
         location: pro.address?.city || item.salon?.address?.city || "",
       };
@@ -133,9 +133,9 @@ export default function SalonDetailsPage({ params }: { params: Promise<{ id: str
     ? {
       id: apiSalonData._id,
       name: apiSalonData.name || "Beauty Salon",
-      salonType: apiSalonData.businessType || "Hair & Beauty Salon",
+      salonType: apiSalonData.subCategory?.name || apiSalonData.category?.name || apiSalonData.businessType || "Salon",
       category: apiSalonData.businessType || "Beauty & Spa Studio",
-      rating: apiSalonData.avgRating || 5.0,
+      rating: Number(apiSalonData.avgRating) || 0,
       reviews: apiSalonData.totalReviews || 0,
       location: apiSalonData.address ? `${apiSalonData.address.city || ""}${apiSalonData.address.state ? ", " + apiSalonData.address.state : ""}` : (apiSalonData.location || "Approximate area"),
       address: apiSalonData.address ? `${apiSalonData.address.city || ""}, ${apiSalonData.address.state || ""} ${apiSalonData.address.country || ""} (Exact street address shown after booking confirmation)`.trim() : "",
@@ -143,7 +143,6 @@ export default function SalonDetailsPage({ params }: { params: Promise<{ id: str
       email: apiSalonData.email || "",
       website: apiSalonData.website || "",
       instagram: apiSalonData.instagram || "",
-      badge: apiSalonData.status === "active" ? "Open Today" : "Verified Salon",
       tags: [apiSalonData.businessType || "Beauty", apiSalonData.address?.city || "Salon"].filter(Boolean),
       img: apiSalonData.logo || apiSalonData.photos?.[0] || "",
       description: apiSalonData.description || "",
@@ -188,21 +187,7 @@ export default function SalonDetailsPage({ params }: { params: Promise<{ id: str
     }
   };
 
-  // Structured schedule parsing
-  const defaultSchedule = [
-    { day: "Monday", openTime: "09:00", closeTime: "19:00", isAvailable: true },
-    { day: "Tuesday", openTime: "09:00", closeTime: "19:00", isAvailable: true },
-    { day: "Wednesday", openTime: "09:00", closeTime: "19:00", isAvailable: true },
-    { day: "Thursday", openTime: "09:00", closeTime: "19:00", isAvailable: true },
-    { day: "Friday", openTime: "09:00", closeTime: "19:00", isAvailable: true },
-    { day: "Saturday", openTime: "09:00", closeTime: "18:00", isAvailable: true },
-    { day: "Sunday", openTime: "00:00", closeTime: "00:00", isAvailable: false },
-  ];
-
-  const scheduleList =
-    Array.isArray(apiSalonData?.availability) && apiSalonData.availability.length > 0
-      ? apiSalonData.availability
-      : defaultSchedule;
+  const scheduleList: any[] = Array.isArray(apiSalonData?.availability) ? apiSalonData.availability : [];
 
   const currentDayName = new Date().toLocaleDateString("en-US", { weekday: "long" });
   const todaySchedule = scheduleList.find(
@@ -213,7 +198,7 @@ export default function SalonDetailsPage({ params }: { params: Promise<{ id: str
     ? todaySchedule.isAvailable
       ? `Today: ${formatTimeWithAMPM(todaySchedule.openTime || "09:00")} - ${formatTimeWithAMPM(todaySchedule.closeTime || "19:00")}`
       : "Today: Closed"
-    : "Mon-Sat: 09:00 AM - 07:00 PM";
+    : "Opening hours not set";
 
   // Smooth skeleton loading state — prevents jarring content switching or premature "Salon Not Found"
   if (isLoading || isFetching || (!singleSalonRes && !isError)) {
@@ -302,10 +287,6 @@ export default function SalonDetailsPage({ params }: { params: Promise<{ id: str
                       <Building2 className="w-3 h-3" />
                       <span>{salon.salonType}</span>
                     </span>
-                    <span className="bg-emerald-500/15 text-emerald-500 font-bold text-[10px] px-3 py-1 rounded-full border border-emerald-500/30 flex items-center gap-1">
-                      <CheckCircle2 className="w-3 h-3" />
-                      <span>{salon.badge || "Verified Salon"}</span>
-                    </span>
                   </div>
 
                   <h1 className="text-2xl sm:text-4xl font-extrabold text-foreground tracking-tight">
@@ -315,8 +296,14 @@ export default function SalonDetailsPage({ params }: { params: Promise<{ id: str
                   <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
                     <div className="flex items-center gap-1">
                       <Star className="w-4 h-4 fill-[#D99722] text-[#D99722]" />
-                      <span className="font-bold text-foreground">{salon.rating}</span>
-                      <span>({salon.reviews} reviews)</span>
+                      {salon.reviews > 0 ? (
+                        <>
+                          <span className="font-bold text-foreground">{salon.rating.toFixed(1)}</span>
+                          <span>({salon.reviews} reviews)</span>
+                        </>
+                      ) : (
+                        <span>No reviews yet</span>
+                      )}
                     </div>
                     <span>•</span>
                     <div className="flex items-center gap-1">
@@ -358,7 +345,7 @@ export default function SalonDetailsPage({ params }: { params: Promise<{ id: str
                 </div>
                 <div className="min-w-0">
                   <div className="font-bold text-foreground">Contact Salon</div>
-                  <div className="text-muted-foreground text-[11px] truncate font-medium">{salon.phone || "+880 1700-000000"}</div>
+                  <div className="text-muted-foreground text-[11px] truncate font-medium">{salon.phone || "Not provided"}</div>
                 </div>
               </div>
 
@@ -452,8 +439,14 @@ export default function SalonDetailsPage({ params }: { params: Promise<{ id: str
                           <p className="text-xs text-muted-foreground mt-0.5">{pro.role}</p>
                           <div className="flex items-center gap-1 mt-1 text-xs">
                             <Star className="w-3.5 h-3.5 fill-[#D99722] text-[#D99722]" />
-                            <span className="font-bold text-foreground">{pro.rating}</span>
-                            <span className="text-muted-foreground text-[11px]">({pro.reviewsCount})</span>
+                            {pro.reviewsCount > 0 ? (
+                              <>
+                                <span className="font-bold text-foreground">{pro.rating.toFixed(1)}</span>
+                                <span className="text-muted-foreground text-[11px]">({pro.reviewsCount})</span>
+                              </>
+                            ) : (
+                              <span className="text-muted-foreground text-[11px]">No reviews yet</span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -487,7 +480,7 @@ export default function SalonDetailsPage({ params }: { params: Promise<{ id: str
                 <div className="bg-card rounded-2xl p-6 border border-border space-y-3 shadow-xs">
                   <h3 className="text-sm font-bold text-foreground">About {salon.name}</h3>
                   <p className="text-xs text-muted-foreground leading-relaxed">
-                    {salon.description || "A premier luxury salon offering world-class beauty, hair, and esthetic services in a tranquil, state-of-the-art environment."}
+                    {salon.description || "This salon has not added a description yet."}
                   </p>
                 </div>
 
@@ -508,6 +501,9 @@ export default function SalonDetailsPage({ params }: { params: Promise<{ id: str
                     </span>
                   </div>
 
+                  {scheduleList.length === 0 && (
+                    <p className="text-xs text-muted-foreground">Opening hours have not been added yet.</p>
+                  )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                     {scheduleList.map((item: any, idx: number) => {
                       const isToday = item.day?.toLowerCase() === currentDayName.toLowerCase();
@@ -597,7 +593,7 @@ export default function SalonDetailsPage({ params }: { params: Promise<{ id: str
                 <div className="space-y-1">
                   <div className="flex items-center gap-3">
                     <span className="text-3xl sm:text-4xl font-extrabold text-foreground">
-                      {salon.rating || 5.0}
+                      {salon.rating > 0 ? salon.rating.toFixed(1) : "–"}
                     </span>
                     <div className="space-y-0.5">
                       <div className="flex items-center gap-1 text-[#D99722]">
@@ -605,7 +601,7 @@ export default function SalonDetailsPage({ params }: { params: Promise<{ id: str
                           <Star
                             key={star}
                             className={`w-4 h-4 ${
-                              star <= Math.round(salon.rating || 5)
+                              star <= Math.round(salon.rating)
                                 ? "fill-[#D99722]"
                                 : "text-muted-foreground/40"
                             }`}
@@ -619,10 +615,6 @@ export default function SalonDetailsPage({ params }: { params: Promise<{ id: str
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 bg-emerald-500/10 text-emerald-500 px-3.5 py-1.5 rounded-full border border-emerald-500/20 text-xs font-bold self-start sm:self-auto">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>98% of clients recommend this salon</span>
-                </div>
               </div>
 
               {/* Reviews List */}

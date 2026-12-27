@@ -2,10 +2,10 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useSelector } from "react-redux";
-import { LogOut, X, Loader2, ArrowLeftRight } from "lucide-react";
-import { NavItem, RoleType } from "./nav-config";
+import { LogOut, X, Loader2 } from "lucide-react";
+import { NavItem } from "./nav-config";
 import Image from "next/image";
 import ThemeToggle from "@/components/shared/theme-toggle";
 import { Combobox } from "@/components/ui/combobox";
@@ -26,22 +26,17 @@ const languageOptions = [
 ];
 
 interface DashboardSidebarProps {
-  role: RoleType;
   navItems: NavItem[];
   isOpen: boolean;
   onClose: () => void;
-  isSalonOwner?: boolean;
 }
 
 export default function DashboardSidebar({
-  role,
   navItems,
   isOpen,
   onClose,
-  isSalonOwner = false,
 }: DashboardSidebarProps) {
   const pathname = usePathname();
-  const router = useRouter();
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
@@ -135,25 +130,6 @@ export default function DashboardSidebar({
         {/* Navigation Menu */}
         <nav className="flex-1 py-6 space-y-1.5 overflow-y-auto">
           {navItems
-            .filter((item) => {
-              const userRoles: string[] = Array.isArray(user?.roles) && user.roles.length
-                ? user.roles
-                : user?.role
-                  ? [user.role]
-                  : [];
-              const isRestrictedStaff =
-                !isSalonOwner &&
-                !userRoles.includes("salon_owner") &&
-                (userRoles.includes("salon_manager") ||
-                  userRoles.includes("receptionist"));
-              if (
-                isRestrictedStaff &&
-                (item.href.includes("/analytics") || item.href.includes("/earnings"))
-              ) {
-                return false;
-              }
-              return true;
-            })
             .map((item) => {
             const Icon = item.icon;
             // Check active state
@@ -162,12 +138,12 @@ export default function DashboardSidebar({
               (item.href !== "/customer/dashboard" &&
                 item.href !== "/business/dashboard" &&
                 item.href !== "/professional/dashboard" &&
-                pathname.startsWith(item.href));
+                pathname.startsWith(`${item.href}/`));
 
             let displayBadge = item.badge;
             if (item.href.includes("/messages")) {
               displayBadge = chatsCount;
-            } else if (item.href.includes("/bookings")) {
+            } else if (item.href.endsWith("bookings")) {
               displayBadge = bookingsCount;
             }
 
@@ -233,47 +209,6 @@ export default function DashboardSidebar({
             </div>
           </div>
         </div>
-
-        {/* Role / Work-Mode Switcher (Salon Owner <-> Professional) */}
-        {(() => {
-          const userRoles: string[] =
-            Array.isArray(user?.roles) && user.roles.length
-              ? user.roles
-              : user?.role
-                ? [user.role]
-                : [];
-          const hasBusinessAccess =
-            isSalonOwner ||
-            role === "business" ||
-            userRoles.includes("salon_owner") ||
-            userRoles.includes("business");
-
-          if (!hasBusinessAccess) return null;
-
-          return (
-            <div className="px-4 py-3 border-t border-white/10">
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  router.push(
-                    role === "business"
-                      ? "/professional/dashboard"
-                      : "/business/dashboard",
-                  );
-                }}
-                className="flex items-center justify-between w-full px-3 py-2.5 rounded-sm bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-medium text-gray-200 transition-colors cursor-pointer"
-              >
-                <span>
-                  {role === "business"
-                    ? "Switch to Professional"
-                    : "Switch to Salon Owner"}
-                </span>
-                <ArrowLeftRight className="w-4 h-4 text-[#D99722]" />
-              </button>
-            </div>
-          );
-        })()}
 
         {/* Logout Footer Section */}
         <div className="p-4 border-t border-white/10">

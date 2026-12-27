@@ -2,6 +2,7 @@ import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 import { logout } from '../features/auth/authSlice';
 import { baseURL } from './BaseURL';
 import { getToken, removeStorage } from './storage';
+import { getAreaOfPath } from './accountHome';
 
 // When running in the browser, send API requests through the local Next.js proxy (/api/v1)
 // so that cookies and headers are seamlessly forwarded.
@@ -60,14 +61,12 @@ const baseQueryWithReauth = async (args, api, extraOptions) => {
         const pathname = window.location.pathname;
         const isAuthRoute = pathname.startsWith('/login') || pathname.startsWith('/register');
         const isProtectedRoute =
-          pathname.startsWith('/customer') ||
-          pathname.startsWith('/professional') ||
-          pathname.startsWith('/business');
+          getAreaOfPath(pathname) !== null || pathname.startsWith('/onboarding');
 
         // Only redirect to login if user is actively inside a protected route
         if (isProtectedRoute && !isAuthRoute) {
           try {
-            const redirectUrl = `/login?redirect=${encodeURIComponent(pathname)}&callbackUrl=${encodeURIComponent(pathname)}`;
+            const redirectUrl = `/login?redirect=${encodeURIComponent(pathname)}`;
             window.location.replace(redirectUrl);
           } catch {
             // Ignore navigation failure
@@ -101,5 +100,9 @@ export const baseApi = createApi({
     "overview",
     "review",
     "notification",
+    "onboarding",
+    "categoryRequest",
+    "invitation",
+    "verification",
   ],
 });

@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect } from "react";
 import Link from "next/link";
-import { useSelector } from "react-redux";
 import {
   Calendar,
   CalendarDays,
   Clock,
   CheckCircle2,
+  DollarSign,
   Star,
   Building2,
   Sparkles,
@@ -23,15 +22,16 @@ import {
   Image as ImageIcon,
   CalendarCheck,
 } from "lucide-react";
-import { useGetMyProfileQuery } from "@/features/profile/profileApi";
-import { useGetProfessionalOverviewQuery } from "@/features/analytics/analyticsApi";
-import { useGetMyAppointmentQuery } from "@/features/appointment/appointmentApi";
+import { useGetProfessionalOverviewQuery, useGetSalonOverviewQuery } from "@/features/analytics/analyticsApi";
 import { useGetMyServicesQuery } from "@/features/services/servicesApi";
 import { useGetMyRentalsQuery } from "@/features/chairRental/chairRentalApi";
 import { useGetMyChairsQuery } from "@/features/chair/chairApi";
 import { useGetMySalonQuery } from "@/features/salon/salonApi";
 import { useGetAllChatsQuery } from "@/features/chat/chatApi";
-import { getUser } from "@/utils/storage";
+import { useGetMyInvitationsQuery } from "@/features/staff/staffApi";
+import { InvitationList } from "@/components/onboarding/account/InvitationsStep";
+import { useDashboardAccount } from "./useDashboardAccount";
+import { useDashboardAppointments } from "./useDashboardAppointments";
 import ChairImage from "@/components/shared/ChairImage";
 import {
   formatAppointmentStatus,
@@ -107,52 +107,24 @@ function formatShortDate(dateStr?: string) {
 export default function PartnerDashboardView({
   mode,
 }: PartnerDashboardViewProps) {
-  const user = useSelector(
-    (state: { auth?: { token?: string | null; user?: any } }) =>
-      state.auth?.user,
-  );
-  const { data: profileResponse, isLoading: isProfileLoading } =
-    useGetMyProfileQuery(undefined);
+  const { account: user, accountType, isDeskStaff, providesServices, onboarding } = useDashboardAccount();
+  const isSalonOwner = mode === "business";
+  const isSalonProfessional = accountType === "salon_professional" && !isDeskStaff;
   const { data: overviewRes, isLoading: isOverviewLoading } =
     useGetProfessionalOverviewQuery(undefined);
   const { data: appointmentsRes, isLoading: isAppointmentsLoading } =
-    useGetMyAppointmentQuery(undefined);
+    useDashboardAppointments();
+  const { data: salonOverviewRes } = useGetSalonOverviewQuery(undefined, { skip: !isSalonOwner });
+  const salonOverview = salonOverviewRes?.data || {};
   const { data: servicesRes } = useGetMyServicesQuery({});
   const { data: chatsRes } = useGetAllChatsQuery(undefined, { skip: !user });
   const { data: rentalsRes, isLoading: isRentalsLoading } =
     useGetMyRentalsQuery({});
 
-  const profileData = profileResponse?.data || profileResponse;
-  const storedUser = typeof window !== "undefined" ? getUser() : null;
-  const currentUser = profileData || user || storedUser;
-  const storedDisplayName =
-    typeof window !== "undefined"
-      ? localStorage.getItem("userDisplayName") ||
-        (currentUser?.firstName
-          ? `${currentUser.firstName} ${currentUser.lastName || ""}`.trim()
-          : null)
-      : null;
-
-  const isSalonOwnerFromApi =
-    profileData?.isSalonOwner ??
-    profileData?.user?.isSalonOwner ??
-    profileResponse?.data?.isSalonOwner ??
-    profileResponse?.isSalonOwner;
-  const isSalonOwnerFromUser =
-    currentUser?.isSalonOwner ?? currentUser?.user?.isSalonOwner;
-  const storedIsSalonOwner =
-    typeof window !== "undefined" ? localStorage.getItem("isSalonOwner") : null;
-  const isSalonOwner =
-    mode === "business" ||
-    Boolean(
-      isSalonOwnerFromApi !== undefined
-        ? isSalonOwnerFromApi
-        : isSalonOwnerFromUser !== undefined
-          ? isSalonOwnerFromUser
-          : storedIsSalonOwner !== null
-            ? storedIsSalonOwner === "true"
-            : false,
-    );
+  const { data: invitationsRes, refetch: refetchInvitations } = useGetMyInvitationsQuery(undefined, {
+    skip: !isSalonProfessional,
+  });
+  const invitations = Array.isArray(invitationsRes?.data) ? invitationsRes.data : [];
 
   const { data: chairsRes } = useGetMyChairsQuery({}, { skip: !isSalonOwner });
   const { data: salonRes } = useGetMySalonQuery(undefined, {
@@ -163,59 +135,27 @@ export default function PartnerDashboardView({
   const mySalon =
     salonRes?.data || (Array.isArray(salonRes) ? salonRes[0] : salonRes);
 
-  useEffect(() => {
-    if (profileData && typeof window !== "undefined") {
-      const fullName = profileData.firstName
-        ? `${profileData.firstName} ${profileData.lastName || ""}`.trim()
-        : profileData.name;
-      if (fullName) {
-        localStorage.setItem("userDisplayName", fullName);
-      }
-    }
-  }, [profileData]);
-
-  const personalName = currentUser?.firstName
-    ? `${currentUser.firstName} ${currentUser.lastName || ""}`.trim()
-    : storedDisplayName ||
-      currentUser?.name ||
-      user?.name ||
-      (isSalonOwner ? "Salon Owner" : "Business Professional");
+  const personalName = user?.firstName ? `${user.firstName} ${user.lastName || ""}`.trim() : "there";
 
   const displayName =
     mode === "business" && mySalon?.name ? mySalon.name : personalName;
 
-  const routes =
-    mode === "business"
-      ? {
-          bookings: "/business/bookings",
-          upcomingBookings: "/business/bookings",
-          pendingBookings: "/business/bookings",
-          reviews: "/business/reviews",
-          services: "/business/services",
-          workspaces: "/business/chairs-space",
-          workspaceBookings: "/business/workspace",
-          messages: "/business/messages",
-          calendar: "/business/calendar",
-          businessProfile: "/business/business-profile",
-          portfolio: "/business/business-profile",
-          settings: "/business/settings",
-        }
-      : {
-          bookings: "/professional/service-bookings",
-          upcomingBookings: "/professional/service-bookings?tab=Confirmed",
-          pendingBookings: "/professional/service-bookings?tab=Pending",
-          reviews: "/professional/reviews",
-          services: "/professional/services",
-          workspaces: "/professional/workspaces",
-          workspaceBookings: isSalonOwner
-            ? "/professional/booking"
-            : "/professional/workspace",
-          messages: "/professional/messages",
-          calendar: "/professional/calendar",
-          businessProfile: "/professional/business-profile",
-          portfolio: "/professional/portfolio",
-          settings: "/professional/settings",
-        };
+  const base = `/${mode}`;
+  const bookings = mode === "business" ? "/business/bookings" : "/professional/service-bookings";
+  const routes = {
+    bookings,
+    upcomingBookings: `${bookings}?tab=Confirmed`,
+    pendingBookings: `${bookings}?tab=Pending`,
+    reviews: `${base}/reviews`,
+    services: `${base}/services`,
+    workspaces: "/business/chairs-space",
+    workspaceBookings: `${base}/workspace${mode === "professional" ? "?tab=rentals" : ""}`,
+    messages: `${base}/messages`,
+    calendar: `${base}/calendar`,
+    businessProfile: "/business/business-profile",
+    portfolio: `${base}/portfolio`,
+    settings: `${base}/settings`,
+  };
 
   const rawAppointments = Array.isArray(appointmentsRes?.data)
     ? appointmentsRes.data
@@ -336,47 +276,65 @@ export default function PartnerDashboardView({
   const statCards = isSalonOwner
     ? [
         {
-          label: "Total Appointments",
-          value: overview.totalAppointments ?? 0,
+          label: "Today's Bookings",
+          value: salonOverview.todayBookings ?? 0,
           icon: Calendar,
           color: "text-blue-500 bg-blue-500/10 border-blue-500/20",
-          href: routes.bookings,
-        },
-        {
-          label: "Upcoming Appointments",
-          value: overview.totalUpcomingAppointments ?? 0,
-          icon: Clock,
-          color: "text-[#D99722] bg-[#D99722]/10 border-[#D99722]/20",
-          href: routes.upcomingBookings,
+          href: routes.calendar,
         },
         {
           label: "Pending Requests",
-          value: pendingAppointmentsCount,
+          value: salonOverview.pendingBookings ?? 0,
           icon: AlertCircle,
           color: "text-orange-500 bg-orange-500/10 border-orange-500/20",
           href: routes.pendingBookings,
         },
         {
-          label: "Completed Appointments",
-          value: overview.totalCompletedAppointments ?? 0,
+          label: "Upcoming Appointments",
+          value: salonOverview.upcomingBookings ?? 0,
+          icon: Clock,
+          color: "text-[#D99722] bg-[#D99722]/10 border-[#D99722]/20",
+          href: routes.upcomingBookings,
+        },
+        {
+          label: "Cancelled Today",
+          value: salonOverview.todayCancellations ?? 0,
           icon: CheckCircle2,
-          color: "text-emerald-500 bg-emerald-500/10 border-emerald-500/20",
+          color: "text-rose-500 bg-rose-500/10 border-rose-500/20",
           href: routes.bookings,
         },
         {
-          label: "My Workspaces",
-          value: chairsList.length,
+          label: "Workspaces Rented Today",
+          value: `${salonOverview.workspacesRentedToday ?? 0} / ${salonOverview.totalWorkspaces ?? 0}`,
           icon: Armchair,
-          color: "text-rose-500 bg-rose-500/10 border-rose-500/20",
-          href: routes.workspaces,
-        },
-        {
-          label: "Workspace Bookings",
-          value: rentalsList.length,
-          icon: CalendarCheck,
           color: "text-indigo-500 bg-indigo-500/10 border-indigo-500/20",
           href: routes.workspaceBookings,
         },
+        {
+          label: "Out of Service",
+          value: salonOverview.unavailableWorkspaces ?? 0,
+          icon: Armchair,
+          color: "text-slate-500 bg-slate-500/10 border-slate-500/20",
+          href: routes.workspaces,
+        },
+        {
+          label: "Professionals Today",
+          value: salonOverview.professionalsToday ?? 0,
+          icon: CalendarCheck,
+          color: "text-emerald-500 bg-emerald-500/10 border-emerald-500/20",
+          href: routes.calendar,
+        },
+        ...(isDeskStaff
+          ? []
+          : [
+              {
+                label: "Expected Revenue",
+                value: `$${Number(salonOverview.expectedRevenue ?? 0).toFixed(2)}`,
+                icon: DollarSign,
+                color: "text-emerald-500 bg-emerald-500/10 border-emerald-500/20",
+                href: "/business/earnings",
+              },
+            ]),
         {
           label: "Active Services",
           value: servicesList.length,
@@ -451,6 +409,13 @@ export default function PartnerDashboardView({
         },
       ];
 
+  // Leave out tiles for features this account does not use.
+  const visibleStats = statCards.filter(
+    (stat) =>
+      (providesServices || stat.href !== routes.services) &&
+      (!isSalonProfessional || stat.href !== routes.workspaceBookings),
+  );
+
   const quickActions = [
     {
       title: "Calendar & Schedule",
@@ -476,7 +441,7 @@ export default function PartnerDashboardView({
         },
     isSalonOwner
       ? {
-          title: "Business Profile",
+          title: "Salon Profile",
           subtitle: "Salon storefront details",
           icon: Building2,
           href: routes.businessProfile,
@@ -528,27 +493,37 @@ export default function PartnerDashboardView({
         </h1>
       </div>
 
-      {/* Create Business Banner CTA (only shown if not already a salon owner) */}
-      {!isSalonOwner && !isProfileLoading && mode === "professional" && (
+      {invitations.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="text-lg font-bold text-foreground">Salon invitations</h2>
+          <InvitationList invitations={invitations} onAccepted={() => refetchInvitations()} />
+        </section>
+      )}
+
+      {/* Setup progress */}
+      {onboarding?.isComplete === false && !isDeskStaff && (
         <div className="bg-gradient-to-r from-primary/15 via-primary/5 to-card border border-primary/30 rounded-2xl p-5 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <Building2 className="w-5 h-5 text-primary" />
-              <h3 className="font-bold text-lg text-foreground">
-                Create &amp; Manage Your Salon Business
-              </h3>
-            </div>
+          <div className="space-y-1.5">
+            <h2 className="font-bold text-lg text-foreground">Finish setting up your account</h2>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Setup your salon page, list services, configure chair spaces, and
-              start accepting client bookings directly.
+              Still to do:{" "}
+              {(onboarding.steps || [])
+                .filter((step: any) => !step.done)
+                .map((step: any) => step.label)
+                .join(", ")}
             </p>
+            {(onboarding.steps || []).some((step: any) => step.key === "services" && !step.done) && (
+              <p className="text-xs text-foreground font-medium">
+                You are not listed publicly until you have at least one active service.
+              </p>
+            )}
           </div>
           <Link
-            href="/onboarding/business/saloninfo"
-            className="px-5 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold shadow-sm transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1.5 active:scale-95"
+            href="/onboarding"
+            className="px-5 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold shadow-sm transition-all whitespace-nowrap shrink-0 flex items-center gap-1.5"
           >
-            <Building2 className="w-4 h-4" />
-            <span>Create Business</span>
+            <span>Continue setup</span>
+            <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
       )}
@@ -558,7 +533,7 @@ export default function PartnerDashboardView({
         <StatsSkeletonGrid count={8} />
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          {statCards.map((stat, idx) => {
+          {visibleStats.map((stat, idx) => {
             const Icon = stat.icon;
             return (
               <Link
@@ -756,10 +731,10 @@ export default function PartnerDashboardView({
               you!
             </p>
             <Link
-              href={routes.services}
+              href={providesServices ? routes.services : "/business/staff"}
               className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#D99722] hover:bg-[#C2841B] text-white text-xs font-bold rounded-xl shadow-xs transition-colors"
             >
-              <span>Manage Services</span>
+              <span>{providesServices ? "Manage Services" : "Manage Team"}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>

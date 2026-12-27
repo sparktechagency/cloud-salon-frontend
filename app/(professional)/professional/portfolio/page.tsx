@@ -27,7 +27,6 @@ import { toast } from "sonner";
 import { useCreateBusinessMutation } from "@/features/business/businessApi";
 import { useUploadMutation } from "@/features/upload/uploadApi";
 import { useGetMyProfileQuery } from "@/features/profile/profileApi";
-import { useGetAllProfessionalQuery } from "@/features/profesional/profesionalApi";
 
 export default function ProfessionalPortfolioPage() {
     const user = useSelector(
@@ -41,12 +40,6 @@ export default function ProfessionalPortfolioPage() {
         isLoading: isProfileLoading,
         refetch: refetchProfile,
     } = useGetMyProfileQuery(undefined);
-
-    const {
-        data: proResponse,
-        isLoading: isProLoading,
-        refetch: refetchPro,
-    } = useGetAllProfessionalQuery(undefined);
 
     const [createBusiness, { isLoading: isSaving }] = useCreateBusinessMutation();
     const [uploadMedia, { isLoading: isApiUploading }] = useUploadMutation();
@@ -62,28 +55,16 @@ export default function ProfessionalPortfolioPage() {
 
     // Extract initial portfolio photos from API profile
     useEffect(() => {
-        if (!hasInitialized && (profileResponse || proResponse)) {
-            const profileData = profileResponse?.data || profileResponse;
-            const proList = proResponse?.data || [];
-            const currentPro = Array.isArray(proList) ? proList[0] : proList;
-
-            // Check all possible photo paths
-            const serverPhotos: string[] =
-                (Array.isArray(profileData?.roleRef?.photos) &&
-                    profileData.roleRef.photos) ||
-                (Array.isArray(profileData?.photos) && profileData.photos) ||
-                (Array.isArray(currentPro?.roleRef?.photos) &&
-                    currentPro.roleRef.photos) ||
-                (Array.isArray(currentPro?.professional?.roleRef?.photos) &&
-                    currentPro.professional.roleRef.photos) ||
-                (Array.isArray(currentPro?.photos) && currentPro.photos) ||
-                [];
+        // Only ever the signed-in professional's own photos (never the public list).
+        if (!hasInitialized && profileResponse) {
+            const ownPhotos = profileResponse?.data?.roleRef?.photos;
+            const serverPhotos: string[] = Array.isArray(ownPhotos) ? ownPhotos : [];
 
             setPhotos(serverPhotos);
             setSavedPhotos(serverPhotos);
             setHasInitialized(true);
         }
-    }, [profileResponse, proResponse, hasInitialized]);
+    }, [profileResponse, hasInitialized]);
 
     // Check if current list differs from saved list
     const hasUnsavedChanges =
@@ -152,7 +133,6 @@ export default function ProfessionalPortfolioPage() {
 
             // Refresh profile data in background
             refetchProfile();
-            refetchPro();
         } catch (err: any) {
             console.error("Failed to save portfolio:", err);
             const errMsg =
@@ -213,7 +193,7 @@ export default function ProfessionalPortfolioPage() {
         return () => window.removeEventListener("keydown", handleKeyDown);
     }, [previewModalIndex, photos.length]);
 
-    const isLoadingInitial = !hasInitialized && (isProfileLoading || isProLoading);
+    const isLoadingInitial = !hasInitialized && isProfileLoading;
     const professionalId = user?._id || user?.id || "";
 
     return (

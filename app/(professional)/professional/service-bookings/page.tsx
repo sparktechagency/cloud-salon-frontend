@@ -1,9 +1,12 @@
 "use client";
 
 import { useState, useEffect, Suspense } from "react";
-import Image from "next/image";
+import ChairImage from "@/components/shared/ChairImage";
+import ActivityHistory from "@/components/shared/ActivityHistory";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
+import CustomSelect from "@/components/ui/CustomSelect";
+import { useDashboardAppointments } from "@/components/dashboard/useDashboardAppointments";
 import {
   Loader2,
   CheckCircle2,
@@ -22,10 +25,10 @@ import {
   CreditCard,
   FileText,
   Scissors,
+  User,
   Armchair,
 } from "lucide-react";
 import {
-  useGetMyAppointmentQuery,
   useGetSingleAppointmentQuery,
   useUpdateStatusMutation,
 } from "@/features/appointment/appointmentApi";
@@ -147,7 +150,7 @@ function ProfessionalBookingsContent() {
     newStatus: null,
   });
 
-  const { data: response, isLoading, isError, refetch, isFetching } = useGetMyAppointmentQuery(undefined);
+  const { data: response, isLoading, isError, refetch, isFetching } = useDashboardAppointments();
   const {
     data: singleAppointmentRes,
     isFetching: isSingleFetching,
@@ -643,7 +646,7 @@ function ProfessionalBookingsContent() {
                     const customerName = booking.customer
                       ? `${booking.customer.firstName || ""} ${booking.customer.lastName || ""}`.trim() || booking.customer.email
                       : "Customer";
-                    const customerAvatar = booking.customer?.image || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80";
+                    const customerAvatar = booking.customer?.image || "";
                     const serviceName = Array.isArray(booking.services) && booking.services.length > 0
                       ? booking.services.map((s: any) => s.name).join(", ")
                       : "General Service";
@@ -660,13 +663,7 @@ function ProfessionalBookingsContent() {
                         {/* Client Info */}
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="relative w-10 h-10 rounded-full overflow-hidden bg-accent shrink-0 border border-border">
-                            <Image
-                              src={customerAvatar}
-                              alt={customerName}
-                              fill
-                              className="object-cover"
-                              unoptimized
-                            />
+                            <ChairImage src={customerAvatar} alt={customerName} size="sm" fallbackIcon={<User className="w-4 h-4 text-muted-foreground" />} />
                           </div>
                           <div className="flex flex-col min-w-0">
                             <span className="font-semibold text-foreground text-sm truncate">
@@ -779,7 +776,8 @@ function ProfessionalBookingsContent() {
                               <button
                                 type="button"
                                 onClick={() => openConfirmModal(booking, "confirmed")}
-                                disabled={isItemUpdating}
+                                disabled={isItemUpdating || booking.paymentStatus !== "paid"}
+                                title={booking.paymentStatus === "paid" ? undefined : "Waiting for the customer's payment"}
                                 className="px-2.5 py-1 rounded-md text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1 transition-colors cursor-pointer shadow-xs disabled:opacity-50"
                               >
                                 {isItemUpdating ? (
@@ -835,7 +833,18 @@ function ProfessionalBookingsContent() {
                             </div>
                           )}
 
-                          {statusNormalized === "checked_in" && (
+                          {statusNormalized === "active" && (
+                            <button
+                              type="button"
+                              onClick={() => handleStatusChange(booking._id, "no_show")}
+                              disabled={isItemUpdating}
+                              className="px-2 py-1 rounded-md text-xs font-medium border border-amber-500/40 text-amber-600 hover:bg-amber-500/10 transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              No Show
+                            </button>
+                          )}
+
+                          {(statusNormalized === "checked_in" || statusNormalized === "active") && (
                             <button
                               type="button"
                               onClick={() => handleStatusChange(booking._id, "completed")}
@@ -1028,16 +1037,7 @@ function ProfessionalBookingsContent() {
                     </p>
                     <div className="flex items-start gap-3">
                       <div className="relative w-12 h-12 rounded-full overflow-hidden bg-accent border border-border shrink-0">
-                        <Image
-                          src={
-                            customer.image ||
-                            "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80"
-                          }
-                          alt={customerName}
-                          fill
-                          className="object-cover"
-                          unoptimized
-                        />
+                        <ChairImage src={customer.image} alt={customerName} size="sm" fallbackIcon={<User className="w-5 h-5 text-muted-foreground" />} />
                       </div>
                       <div className="min-w-0 flex-1 space-y-1">
                         <p className="font-bold text-sm text-foreground truncate">{customerName}</p>
@@ -1183,13 +1183,7 @@ function ProfessionalBookingsContent() {
                     <div className="flex items-start gap-3">
                       {salon.logo ? (
                         <div className="relative w-11 h-11 rounded-lg overflow-hidden bg-accent border border-border shrink-0">
-                          <Image
-                            src={salon.logo}
-                            alt={salon.name || "Salon"}
-                            fill
-                            className="object-cover"
-                            unoptimized
-                          />
+                          <ChairImage src={salon.logo} alt={salon.name || "Salon"} size="sm" iconType="scissors" />
                         </div>
                       ) : (
                         <div className="w-11 h-11 rounded-lg bg-primary/10 text-primary flex items-center justify-center border border-primary/20 shrink-0">
@@ -1221,6 +1215,8 @@ function ProfessionalBookingsContent() {
                     </div>
                   </div>
                 )}
+
+                <ActivityHistory type="appointment" id={activeDetail?._id} />
 
                 {/* Booked Services Breakdown */}
                 <div className="space-y-2.5">
@@ -1359,7 +1355,8 @@ function ProfessionalBookingsContent() {
                       <button
                         type="button"
                         onClick={() => openConfirmModal(activeDetail, "confirmed")}
-                        disabled={updatingId === activeDetail._id}
+                        disabled={updatingId === activeDetail._id || activeDetail.paymentStatus !== "paid"}
+                        title={activeDetail.paymentStatus === "paid" ? undefined : "Waiting for the customer's payment"}
                         className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs disabled:opacity-50"
                       >
                         {updatingId === activeDetail._id ? (
@@ -1545,48 +1542,48 @@ function ProfessionalBookingsContent() {
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <select
-                  required
+                <CustomSelect
                   value={walkInForm.professional}
-                  onChange={(e) => setWalkInForm({ ...walkInForm, professional: e.target.value })}
-                  className="rounded-lg border border-input bg-background px-3 py-2 text-sm"
-                >
-                  <option value="">Select Professional / Staff</option>
-                  {walkInOptions.staff.map((st: any) => (
-                    <option key={st._id} value={st.user?._id}>
-                      {st.user?.firstName
-                        ? `${st.user.firstName} ${st.user.lastName || ""}`
-                        : st.email}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  required
+                  onChange={(val) => setWalkInForm({ ...walkInForm, professional: val })}
+                  placeholder="Select Professional / Staff"
+                  options={[
+                    { value: "", label: "Select Professional / Staff" },
+                    ...walkInOptions.staff
+                      .filter((st: any) => Boolean(st.user?._id))
+                      .map((st: any) => ({
+                        value: st.user._id,
+                        label: st.user?.firstName
+                          ? `${st.user.firstName} ${st.user.lastName || ""}`
+                          : st.email,
+                      })),
+                  ]}
+                />
+                <CustomSelect
                   value={walkInForm.serviceId}
-                  onChange={(e) => setWalkInForm({ ...walkInForm, serviceId: e.target.value })}
-                  className="rounded-lg border border-input bg-background px-3 py-2 text-sm"
-                >
-                  <option value="">Select Service</option>
-                  {walkInOptions.services.map((srv: any) => (
-                    <option key={srv._id} value={srv._id}>
-                      {srv.name} (${srv.priceInUSD})
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setWalkInForm({ ...walkInForm, serviceId: val })}
+                  placeholder="Select Service"
+                  options={[
+                    { value: "", label: "Select Service" },
+                    ...walkInOptions.services.map((srv: any) => ({
+                      value: srv._id,
+                      label: `${srv.name} ($${srv.priceInUSD})`,
+                    })),
+                  ]}
+                />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <select
+                <CustomSelect
                   value={walkInForm.chair}
-                  onChange={(e) => setWalkInForm({ ...walkInForm, chair: e.target.value })}
-                  className="rounded-lg border border-input bg-background px-3 py-2 text-sm"
-                >
-                  <option value="">Auto / Assigned Station</option>
-                  {walkInOptions.chairs.map((c: any) => (
-                    <option key={c._id} value={c._id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setWalkInForm({ ...walkInForm, chair: val })}
+                  placeholder="Auto / Assigned Station"
+                  options={[
+                    { value: "", label: "Auto / Assigned Station" },
+                    ...walkInOptions.chairs.map((c: any) => ({
+                      value: c._id,
+                      label: c.name,
+                    })),
+                  ]}
+                />
                 <input
                   type="datetime-local"
                   required

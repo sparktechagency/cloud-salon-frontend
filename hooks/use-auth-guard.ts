@@ -29,7 +29,7 @@ export function useAuthGuard() {
     if (!token || tokenExpired) {
       if (token && tokenExpired) dispatch(logout());
       toast.error(message);
-      router.push('/login');
+      router.push(`/login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`);
       return false;
     }
     return true;

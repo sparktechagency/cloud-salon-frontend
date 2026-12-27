@@ -1,6 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { baseURL as backendBaseURL } from "@/utils/BaseURL";
 
+// undici reports HTTP 407 as a bare network error: no code and an empty message, unlike
+// ECONNREFUSED / ETIMEDOUT / DNS failures which always carry a code.
+const isProxyAuthError = (error: unknown) => {
+  const cause = (error as { cause?: { code?: string; message?: string } })?.cause;
+  return Boolean(cause) && !cause?.code && !cause?.message;
+};
+
 async function proxyRequest(
   request: NextRequest,
   paramsPromise: Promise<{ path: string[] }>
@@ -102,6 +109,18 @@ async function proxyRequest(
     });
   } catch (error: unknown) {
     const err = error as { message?: string };
+    // The backend answers "email not verified" with HTTP 407, which fetch() always turns into a
+    // network error. Give the login screen something it can act on.
+    if (request.method === "POST" && subPath === "auth/login" && isProxyAuthError(error)) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "EMAIL_NOT_VERIFIED",
+          message: "Please verify your email. We have sent you a new 6-digit code.",
+        },
+        { status: 403 }
+      );
+    }
     console.error(`[API Proxy Error] ${request.method} ${targetUrl}:`, err?.message || err);
     return NextResponse.json(
       {

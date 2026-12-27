@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { resolveSiteRole } from "@/utils/accountHome";
 
 interface JwtPayload {
   role?: string;
@@ -53,10 +54,11 @@ export async function POST(request: NextRequest) {
     }
 
     const jwtPayload = decodeJwt(token);
-    const resolvedRole = (role || jwtPayload?.role || "customer").toLowerCase().trim();
+    const resolvedRole =
+      resolveSiteRole(user) || resolveSiteRole({ role: role || jwtPayload?.role }) || "customer";
     const isSecure = getCookieSecurityConfig(request);
 
-    const responseUser = user || (jwtPayload ? { id: jwtPayload.id || jwtPayload._id || jwtPayload.userId, email: jwtPayload.email, role: resolvedRole } : null);
+    const responseUser = user || (jwtPayload ? { id: jwtPayload.id || jwtPayload._id || jwtPayload.userId, email: jwtPayload.email, role: jwtPayload.role || resolvedRole } : null);
 
     const response = NextResponse.json({
       success: true,
@@ -154,7 +156,7 @@ export async function GET(request: NextRequest) {
     const roleCookie =
       request.cookies.get("salon-role")?.value ||
       request.cookies.get("realState-role")?.value;
-    const resolvedRole = (roleCookie || payload?.role || "customer").toLowerCase().trim();
+    const resolvedRole = resolveSiteRole({ role: roleCookie || payload?.role }) || "customer";
 
     let userObj = null;
     const userCookie = request.cookies.get("salon-user")?.value;
@@ -168,7 +170,7 @@ export async function GET(request: NextRequest) {
       userObj = {
         id: payload?.id || payload?._id || payload?.userId,
         email: payload?.email,
-        role: resolvedRole,
+        role: payload?.role || resolvedRole,
       };
     }
 

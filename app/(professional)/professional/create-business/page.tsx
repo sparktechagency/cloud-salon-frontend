@@ -1,5 +1,5 @@
-import ProfessionalBusinessPage from "../business/page";
+import { redirect } from "next/navigation";
 
-export default function CreateBusinessRedirectPage() {
-  return <ProfessionalBusinessPage />;
+export default function CreateBusinessRedirect() {
+  redirect("/onboarding/business/saloninfo");
 }

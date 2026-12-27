@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getAreaOfPath, mapPathToSiteRole, resolveSiteRole, safeRedirect, SITE_ROLE_HOME } from './utils/accountHome';
 
 const decodeJwt = (token: string) => {
   try {
@@ -22,23 +23,6 @@ const decodeJwt = (token: string) => {
   } catch {
     return null;
   }
-};
-
-// Map each role to its default home dashboard path
-const ROLE_DASHBOARDS: Record<string, string> = {
-  customer: '/customer/overview',
-  professional: '/professional/dashboard',
-  salon_employee: '/professional/dashboard',
-  business: '/business/dashboard',
-  salon_owner: '/business/dashboard',
-  salon_manager: '/business/dashboard',
-  receptionist: '/business/dashboard',
-};
-
-const getDashboardByRole = (role?: string) => {
-  if (!role) return '/customer/overview';
-  const norm = role === 'user' ? 'customer' : role;
-  return ROLE_DASHBOARDS[norm] || '/customer/overview';
 };
 
 export function middleware(request: NextRequest) {
@@ -73,16 +57,12 @@ export function middleware(request: NextRequest) {
     }
   }
 
-  let rawRole = roleCookie ? roleCookie.toLowerCase().trim() : '';
-  if (rawRole === 'user') {
-    rawRole = 'customer';
-  }
+  // Legacy cookies may still hold raw backend roles; resolve them to the site area.
+  const siteRole = resolveSiteRole({ role: roleCookie }) || 'customer';
 
   const isAuthRoute = pathname.startsWith('/login') || pathname.startsWith('/register');
-  const isCustomerRoute = pathname.startsWith('/customer');
-  const isProfessionalRoute = pathname.startsWith('/professional');
-  const isBusinessRoute = pathname.startsWith('/business');
-  const isProtectedRoute = isCustomerRoute || isProfessionalRoute || isBusinessRoute;
+  const area = getAreaOfPath(pathname);
+  const isProtectedRoute = area !== null;
 
   // 1. If user is accessing auth routes (login / register)
   if (isAuthRoute) {
@@ -109,46 +89,28 @@ export function middleware(request: NextRequest) {
 
     // If session is already valid and user is not explicitly logging out, redirect to target or dashboard
     if (isValidSession && !isLogout) {
-      const redirectParam =
+      const redirectParam = safeRedirect(
         request.nextUrl.searchParams.get('redirect') ||
-        request.nextUrl.searchParams.get('callbackUrl');
-
-      if (
-        redirectParam &&
-        redirectParam.startsWith('/') &&
-        !redirectParam.startsWith('/login') &&
-        !redirectParam.startsWith('/register')
-      ) {
-        return NextResponse.redirect(new URL(redirectParam, request.url));
-      }
-
-      const targetDashboard = getDashboardByRole(rawRole || 'customer');
-      return NextResponse.redirect(new URL(targetDashboard, request.url));
+          request.nextUrl.searchParams.get('callbackUrl')
+      );
+      const target = redirectParam
+        ? mapPathToSiteRole(redirectParam, siteRole)
+        : SITE_ROLE_HOME[siteRole];
+      return NextResponse.redirect(new URL(target, request.url));
     }
   }
 
   // 2. If user is NOT logged in and tries to access any protected route -> Redirect to /login
   if (isProtectedRoute && !isValidSession) {
     const loginUrl = new URL('/login', request.url);
-    loginUrl.searchParams.set('redirect', pathname);
-    loginUrl.searchParams.set('callbackUrl', pathname);
+    loginUrl.searchParams.set('redirect', `${pathname}${request.nextUrl.search}`);
     return NextResponse.redirect(loginUrl);
   }
 
-  // 3. Role-based access control (RBAC) enforcement for authenticated users
-  if (isValidSession && isProtectedRoute) {
-    if (isCustomerRoute && (rawRole === 'professional' || rawRole === 'business')) {
-      const userDashboard = getDashboardByRole(rawRole);
-      return NextResponse.redirect(new URL(userDashboard, request.url));
-    }
-
-    if (isProfessionalRoute && rawRole === 'customer') {
-      return NextResponse.redirect(new URL('/customer/overview', request.url));
-    }
-
-    if (isBusinessRoute && rawRole === 'customer') {
-      return NextResponse.redirect(new URL('/customer/overview', request.url));
-    }
+  // 3. Every account lives in exactly one area; send it to the same page in its own area.
+  if (isValidSession && area && area !== siteRole) {
+    const target = mapPathToSiteRole(`${pathname}${request.nextUrl.search}`, siteRole);
+    return NextResponse.redirect(new URL(target, request.url));
   }
 
   return NextResponse.next();

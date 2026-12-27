@@ -2,6 +2,7 @@
 
 import { useState, useEffect, Suspense } from "react";
 import ChairImage from "@/components/shared/ChairImage";
+import ActivityHistory from "@/components/shared/ActivityHistory";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -100,7 +101,7 @@ function CustomerBookingsContent() {
     const salon = item.salon || {};
     const firstName = pro.firstName || pro.user?.firstName || "";
     const lastName = pro.lastName || pro.user?.lastName || "";
-    const proName = `${firstName} ${lastName}`.trim() || salon.name || "Professional Specialist";
+    const proName = `${firstName} ${lastName}`.trim() || salon.name || "Professional";
 
     const serviceNames = Array.isArray(item.services) && item.services.length > 0
       ? item.services.map((s: any) => s.name).join(", ")
@@ -254,12 +255,12 @@ function CustomerBookingsContent() {
   const modalProName =
     `${modalFirstName} ${modalLastName}`.trim() ||
     activeDetail?.salon?.name ||
-    "Professional Specialist";
+    "Professional";
   const modalProImage =
     modalPro.image ||
     modalProUser.image ||
     activeDetail?.salon?.logo ||
-    "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80";
+    "";
   const modalProId =
     modalPro._id ||
     (typeof activeDetail?.professional === "string" ? activeDetail.professional : null);
@@ -700,6 +701,8 @@ function CustomerBookingsContent() {
                     </div>
                   )}
 
+                  <ActivityHistory type="appointment" id={activeDetail?._id} />
+
                   {/* Pricing Breakdown */}
                   <div className="space-y-2 pt-1 text-xs">
                     <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
@@ -723,7 +726,7 @@ function CustomerBookingsContent() {
                       {(activeDetail?.pricing?.platformFee !== undefined ||
                         activeDetail?.pricing?.serviceFee !== undefined) && (
                         <div className="flex justify-between text-muted-foreground">
-                          <span>Platform Fee (10%)</span>
+                          <span>Platform Fee</span>
                           <span className="font-medium text-foreground">
                             ${activeDetail?.pricing?.platformFee ?? activeDetail?.pricing?.serviceFee ?? 0}
                           </span>

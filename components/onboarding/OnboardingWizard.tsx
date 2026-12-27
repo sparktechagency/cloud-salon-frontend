@@ -1,14 +1,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useSelector } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import { useRouter, useParams } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, ArrowRight, CheckCircle2, Loader2, Sparkles } from "lucide-react";
-import { useCreateBusinessMutation } from "@/features/business/businessApi";
 import { useCreateSalonMutation } from "@/features/salon/salonApi";
 import { useUploadMutation } from "@/features/upload/uploadApi";
+import { useGetMyOnboardingQuery } from "@/features/onboarding/onboardingApi";
 import { useGetMyProfileQuery } from "@/features/profile/profileApi";
+import { useGetAllCategoryQuery } from "@/features/category/category";
+import { setUser } from "@/features/auth/authSlice";
+import { useOpenCategoryRequests } from "@/components/shared/CategoryPicker";
+import { getHomePath, isSalonDeskStaff, resolveAccountType } from "@/utils/accountHome";
+import { getErrorMessage } from "@/utils/getErrorMessage";
+import { getToken, getUser } from "@/utils/storage";
 
 import OnboardingHeaderTimeline from "./OnboardingHeaderTimeline";
 import OnboardingSidebarGraphic from "./OnboardingSidebarGraphic";
@@ -26,8 +32,22 @@ const getStepUrl = (stepNumber: number) => {
   return `/onboarding/business/${stepsSlice.join("+")}`;
 };
 
-export default function OnboardingWizard({ isBusinessRoute = false }: { isBusinessRoute?: boolean }) {
+const draftKey = () => `salon-onboarding-draft:${getUser()?._id || "me"}`;
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const isWebUrl = (value: string) => {
+  try {
+    return /^https?:$/.test(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+};
+
+/** Salon owner setup. Independent professionals can also open it to add a salon. */
+export default function OnboardingWizard() {
   const router = useRouter();
+  const dispatch = useDispatch();
   const params = useParams();
 
   // User Profile & Salon Owner Status Check
@@ -35,15 +55,29 @@ export default function OnboardingWizard({ isBusinessRoute = false }: { isBusine
   const { data: profileResponse, isLoading: isProfileLoading } = useGetMyProfileQuery(undefined, { skip: !user });
 
   const profileData = profileResponse?.data;
-  const isSalonOwner = Boolean(profileData?.isSalonOwner ?? user?.isSalonOwner);
+  const { data: onboardingRes, isLoading: isStatusLoading } = useGetMyOnboardingQuery(undefined, { skip: !user });
+  // Ask for the salon itself: the owner flag alone would send an owner without a salon round in circles.
+  const hasSalon = onboardingRes?.data
+    ? Boolean(onboardingRes.data.capabilities?.salonId)
+    : Boolean(profileData?.isSalonOwner ?? user?.isSalonOwner);
+  const account = profileData ? { ...user, ...profileData } : user;
+  const accountType = resolveAccountType(account);
+  const canCreateSalon =
+    !isSalonDeskStaff(account) && (accountType === "salon_owner" || accountType === "independent_professional");
+  const home = getHomePath(account);
 
-  // Redirect existing salon owners away from onboarding
   useEffect(() => {
-    if (!isProfileLoading && isSalonOwner) {
-      toast.info("You already have an active Salon Business!");
-      router.replace("/professional/dashboard");
+    if (!getToken()) {
+      router.replace("/login?redirect=/onboarding/business/saloninfo");
+      return;
     }
-  }, [isSalonOwner, isProfileLoading, router]);
+    if (!user || isProfileLoading || isStatusLoading) return;
+    // Salon already exists, or this account type has a different setup.
+    if (hasSalon || !canCreateSalon) router.replace("/onboarding");
+  }, [user, hasSalon, canCreateSalon, isProfileLoading, isStatusLoading, router]);
+
+  const { data: categoriesRes } = useGetAllCategoryQuery({ entityType: "salon", limit: 200 });
+  const { awaitingReview } = useOpenCategoryRequests("salon");
 
   // Parse step from URL path parameter (e.g. saloninfo+category+contact)
   const getStepFromParams = (): number => {
@@ -73,27 +107,30 @@ export default function OnboardingWizard({ isBusinessRoute = false }: { isBusine
   const [isStepLoading, setIsStepLoading] = useState<boolean>(false);
   const [loadingDirection, setLoadingDirection] = useState<"next" | "prev" | "navigate">("next");
 
-  const [createBusiness] = useCreateBusinessMutation();
   const [createSalon, { isLoading: isSubmitting }] = useCreateSalonMutation();
   const [uploadMedia, { isLoading: isUploading }] = useUploadMutation();
 
   // Form State
   const [formData, setFormData] = useState({
     name: "",
-    businessType: "Hair & Beauty Salon",
+    categories: [] as string[],
+    subCategories: [] as string[],
+    ownerProvidesServices: true,
     description: "",
     email: "",
     phone: "",
     website: "",
     instagram: "",
+    facebook: "",
+    tiktok: "",
     line1: "",
     line2: "",
     city: "",
-    state: "Oregon",
+    state: "",
     postalCode: "",
-    country: "United States",
-    longitude: -122.9785,
-    latitude: 44.0462,
+    country: "",
+    longitude: null as number | null,
+    latitude: null as number | null,
     logo: "",
     photos: [] as string[],
     availability: [
@@ -114,33 +151,23 @@ export default function OnboardingWizard({ isBusinessRoute = false }: { isBusine
     setCurrentStep(getStepFromParams());
   }, [params?.slug]);
 
-  // Load saved form state from localStorage on mount
+  // Keep an unfinished form on this device so owners can resume it.
+  const [isDraftLoaded, setIsDraftLoaded] = useState(false);
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const saved = localStorage.getItem("salon_onboarding_formData");
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (parsed && typeof parsed === "object") {
-            setFormData((prev) => ({ ...prev, ...parsed }));
-          }
-        }
-      } catch (e) {
-        console.error("Error restoring onboarding form state:", e);
-      }
-    }
+    try {
+      localStorage.removeItem("salon_onboarding_formData");
+      const saved = JSON.parse(localStorage.getItem(draftKey()) || "null");
+      if (saved && typeof saved === "object") setFormData((prev) => ({ ...prev, ...saved }));
+    } catch {}
+    setIsDraftLoaded(true);
   }, []);
 
-  // Save form data state to localStorage on changes
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("salon_onboarding_formData", JSON.stringify(formData));
-      } catch (e) {
-        console.error("Error saving onboarding form state:", e);
-      }
-    }
-  }, [formData]);
+    if (!isDraftLoaded) return;
+    try {
+      localStorage.setItem(draftKey(), JSON.stringify(formData));
+    } catch {}
+  }, [formData, isDraftLoaded]);
 
   const handleLocationSelect = (data: {
     lat: number;
@@ -232,29 +259,48 @@ export default function OnboardingWizard({ isBusinessRoute = false }: { isBusine
     });
   };
 
-  // Skip Onboarding Action
-  const handleSkipOnboarding = () => {
-    toast.info("Onboarding skipped. You can set up your business profile anytime from your dashboard!");
-    router.push("/professional/dashboard");
-  };
-
-  const validateStep = (step: number) => {
+  const getStepErrors = (step: number) => {
     const newErrors: Record<string, string> = {};
 
     if (step === 1) {
       if (!formData.name.trim()) newErrors.name = "Salon Name is required";
       if (!formData.description.trim()) newErrors.description = "Salon Description is required";
     } else if (step === 2) {
-      if (!formData.businessType) newErrors.businessType = "Please select a business category";
+      if (formData.categories.length === 0 && awaitingReview.length === 0) {
+        newErrors.categories = "Choose at least one category, or request a new one";
+      }
     } else if (step === 3) {
-      if (!formData.email.trim()) newErrors.email = "Contact Email is required";
+      if (!EMAIL_PATTERN.test(formData.email.trim())) newErrors.email = "Enter a valid contact email";
       if (!formData.phone.trim()) newErrors.phone = "Phone number is required";
+      if (formData.website.trim() && !isWebUrl(formData.website.trim())) {
+        newErrors.website = "Enter a full link starting with https://";
+      }
     } else if (step === 4) {
       if (!formData.line1.trim()) {
-        newErrors.line1 = "Please search and select a location from Google Maps";
+        newErrors.line1 = "Enter your address in Address Line 1";
+      } else if (formData.latitude === null || formData.longitude === null) {
+        newErrors.line1 = "Choose an address from the list, or click the map to set the pin";
       }
+      if (!formData.city.trim()) newErrors.city = "City is required";
+      if (!formData.state.trim()) newErrors.state = "State or region is required";
+      if (!formData.postalCode.trim()) newErrors.postalCode = "Postal code is required";
+      if (!formData.country.trim()) newErrors.country = "Country is required";
     }
+    return newErrors;
+  };
 
+  // Once errors are showing, drop each one as soon as its field is fixed.
+  useEffect(() => {
+    setErrors((prev) => {
+      const shown = Object.keys(prev);
+      if (shown.length === 0) return prev;
+      const current = getStepErrors(currentStep);
+      return Object.fromEntries(shown.filter((key) => current[key]).map((key) => [key, current[key]]));
+    });
+  }, [formData, currentStep]);
+
+  const validateStep = (step: number) => {
+    const newErrors = getStepErrors(step);
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -278,7 +324,7 @@ export default function OnboardingWizard({ isBusinessRoute = false }: { isBusine
   const handlePrevStep = () => {
     if (isStepLoading) return;
     if (currentStep === 1) {
-      router.push("/professional/dashboard");
+      router.push(home);
     } else {
       const prevStepNum = Math.max(currentStep - 1, 1);
       setIsStepLoading(true);
@@ -305,82 +351,78 @@ export default function OnboardingWizard({ isBusinessRoute = false }: { isBusine
   };
 
   const handleSubmitBusiness = async () => {
-    if (!validateStep(4)) return;
+    const invalidStep = [1, 2, 3, 4].find((step) => Object.keys(getStepErrors(step)).length > 0);
+    if (invalidStep) {
+      validateStep(invalidStep);
+      setCurrentStep(invalidStep);
+      router.push(getStepUrl(invalidStep));
+      toast.error("Please complete the highlighted fields");
+      return;
+    }
+
+    const selectedCategory = (categoriesRes?.data || []).find((c: any) => c._id === formData.categories[0]);
+    const optional = {
+      logo: formData.logo,
+      website: formData.website.trim(),
+    };
+    const socialLinks = Object.fromEntries(
+      (["instagram", "facebook", "tiktok"] as const)
+        .map((key) => [key, formData[key].trim()])
+        .filter(([, value]) => value),
+    );
+
+    const payload = {
+      name: formData.name.trim(),
+      // Business type is the salon's main category, or the requested one while it is under review.
+      businessType: selectedCategory?.name || awaitingReview[0]?.name || formData.name.trim(),
+      ownerProvidesServices: formData.ownerProvidesServices,
+      description: formData.description.trim(),
+      photos: formData.photos,
+      email: formData.email.trim(),
+      phone: formData.phone.trim(),
+      availability: formData.availability,
+      address: {
+        line1: formData.line1.trim(),
+        line2: formData.line2.trim(),
+        city: formData.city.trim(),
+        state: formData.state.trim(),
+        postalCode: formData.postalCode.trim(),
+        country: formData.country.trim(),
+      },
+      location: {
+        type: "Point",
+        coordinates: [formData.longitude, formData.latitude],
+      },
+      ...Object.fromEntries(Object.entries(optional).filter(([, value]) => value)),
+      ...(Object.keys(socialLinks).length > 0 ? { socialLinks } : {}),
+      ...(formData.categories.length > 0
+        ? { categories: formData.categories, subCategories: formData.subCategories }
+        : {}),
+    };
 
     try {
-      const defaultLogo = "https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=800&q=80";
-      const defaultPhotos = [
-        "https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=800&q=80",
-        "https://images.unsplash.com/photo-1527799820374-dcf8d9d4a388?auto=format&fit=crop&w=800&q=80"
-      ];
-
-      const extractedCity = formData.city.trim() || formData.line1.split(",")[0] || "Dhaka";
-      const extractedState = formData.state.trim() || "Dhaka Division";
-      const extractedPostalCode = formData.postalCode.trim() || "1219";
-      const extractedCountry = formData.country.trim() || "Bangladesh";
-
-      const payload = {
-        name: formData.name.trim() || "Luxe Glow Studio & Spa",
-        businessType: formData.businessType || "Hair & Beauty Salon",
-        description: formData.description.trim() || "Full-service boutique salon specializing in modern hair styling, organic facials, and nail care.",
-        logo: formData.logo || formData.photos[0] || defaultLogo,
-        photos: formData.photos.length > 0 ? formData.photos : defaultPhotos,
-        email: formData.email.trim() || "contact@luxeglow.com",
-        phone: formData.phone.trim() || "+1-555-019-2834",
-        website: formData.website.trim() || "https://www.luxeglow.com",
-        instagram: formData.instagram.trim() || "@luxeglowstudio",
-        availability: formData.availability,
-        address: {
-          line1: formData.line1.trim() || "Rampura Main Road",
-          line2: formData.line2.trim() || "",
-          city: extractedCity,
-          state: extractedState,
-          postalCode: extractedPostalCode,
-          country: extractedCountry,
-        },
-        location: {
-          type: "Point",
-          coordinates: [Number(formData.longitude) || 90.4194, Number(formData.latitude) || 23.7612]
-        }
-      };
-
-      try {
-        await createBusiness({
-          title: formData.name,
-          quote: formData.businessType,
-          bio: formData.description,
-          experienceYears: 5,
-          specialties: [formData.businessType],
-          photos: formData.photos,
-          startingPriceInUSD: 50,
-        }).unwrap();
-      } catch {
-        // ignore fallback errors
-      }
-
       await createSalon(payload).unwrap();
-      if (typeof window !== "undefined") {
-        localStorage.setItem("isSalonOwner", "true");
-        localStorage.removeItem("salon_onboarding_formData");
-      }
-      toast.success("Salon Business created successfully! Welcome to your dashboard.");
-      router.push("/professional/dashboard");
+      localStorage.removeItem(draftKey());
+      // The account now owns a salon, so it belongs to the business area from here on.
+      const owner = { ...user, isSalonOwner: true, accountType: "salon_owner" };
+      // setUser also refreshes the stored user and role cookie.
+      dispatch(setUser(owner));
+      toast.success("Your salon is created");
+      router.replace("/onboarding");
     } catch (err: any) {
-      console.error("Create salon endpoint error:", err);
-      const errMsg = err?.data?.message || err?.message || "Failed to create salon business. Please check your information.";
-      toast.error(errMsg);
+      toast.error(getErrorMessage(err, "Failed to create your salon. Please check your information."));
     }
   };
 
-  if (user && (isProfileLoading || isSalonOwner)) {
+  if (!user || isProfileLoading || isStatusLoading || hasSalon || !canCreateSalon) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="flex flex-col items-center gap-3 text-center p-6">
           <Loader2 className="w-8 h-8 animate-spin text-primary" />
           <p className="text-sm font-medium text-foreground">
-            {isSalonOwner
-              ? "Salon Business already exists! Redirecting to your dashboard..."
-              : "Verifying onboarding status..."}
+            {hasSalon
+              ? "Your salon is already set up. Taking you to the next steps..."
+              : "Checking your account..."}
           </p>
         </div>
       </div>
@@ -400,7 +442,7 @@ export default function OnboardingWizard({ isBusinessRoute = false }: { isBusine
               <div>
                 <button
                   type="button"
-                  onClick={() => router.push("/professional/dashboard")}
+                  onClick={() => router.push(home)}
                   className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-primary transition-colors mb-1 cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" /> Back to Dashboard
@@ -456,7 +498,7 @@ export default function OnboardingWizard({ isBusinessRoute = false }: { isBusine
 
                 {/* STEP 2: BUSINESS CATEGORY */}
                 {currentStep === 2 && (
-                  <StepCategory formData={formData} setFormData={setFormData} />
+                  <StepCategory formData={formData} setFormData={setFormData} errors={errors} />
                 )}
 
                 {/* STEP 3: CONTACT & LINKS */}

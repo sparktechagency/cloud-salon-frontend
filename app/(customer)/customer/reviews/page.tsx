@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import CustomSelect from "@/components/ui/CustomSelect";
 import {
   Star,
   CheckCircle2,
@@ -168,10 +169,10 @@ export default function CustomerReviewsPage() {
               <label className="text-xs font-medium text-muted-foreground">
                 Review For
               </label>
-              <select
+              <CustomSelect
                 value={entityType}
-                onChange={(e) => {
-                  const nextType = e.target.value as "user" | "salon";
+                onChange={(val) => {
+                  const nextType = val as "user" | "salon";
                   setEntityType(nextType);
                   const first = appointments[0];
                   setSelectedEntity(
@@ -180,58 +181,56 @@ export default function CustomerReviewsPage() {
                       : first?.salon?._id || "",
                   );
                 }}
-                className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
-              >
-                <option value="user">Professional</option>
-                <option value="salon">Salon</option>
-              </select>
+                options={[
+                  { value: "user", label: "Professional" },
+                  { value: "salon", label: "Salon" },
+                ]}
+              />
             </div>
 
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-muted-foreground">
                 Select From Your Appointments
               </label>
-              <select
+              <CustomSelect
                 value={selectedEntity}
-                onChange={(e) => setSelectedEntity(e.target.value)}
-                required
-                className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
-              >
-                <option value="">-- Select --</option>
-                {appointments.map((apt) => {
-                  const id =
-                    entityType === "user"
-                      ? apt.professional?._id
-                      : apt.salon?._id;
-                  const label =
-                    entityType === "user"
-                      ? `${apt.professional?.firstName || "Specialist"} ${apt.professional?.lastName || ""}`
-                      : apt.salon?.name || "Salon";
-                  if (!id) return null;
-                  return (
-                    <option key={`${apt._id}-${id}`} value={id}>
-                      {label} ({new Date(apt.startsAt).toLocaleDateString()})
-                    </option>
-                  );
-                })}
-              </select>
+                onChange={(val) => setSelectedEntity(val)}
+                placeholder="-- Select --"
+                options={[
+                  { value: "", label: "-- Select --" },
+                  ...appointments
+                    .map((apt) => {
+                      const id =
+                        entityType === "user"
+                          ? apt.professional?._id
+                          : apt.salon?._id;
+                      const label =
+                        entityType === "user"
+                          ? `${apt.professional?.firstName || "Specialist"} ${apt.professional?.lastName || ""}`
+                          : apt.salon?.name || "Salon";
+                      if (!id) return null;
+                      return {
+                        value: id,
+                        label: `${label} (${new Date(apt.startsAt).toLocaleDateString()})`,
+                      };
+                    })
+                    .filter((opt): opt is { value: string; label: string } => Boolean(opt)),
+                ]}
+              />
             </div>
 
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-muted-foreground">
                 Rating (1 - 5)
               </label>
-              <select
-                value={rating}
-                onChange={(e) => setRating(Number(e.target.value))}
-                className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
-              >
-                {[5, 4, 3, 2, 1].map((n) => (
-                  <option key={n} value={n}>
-                    {n} Star{n > 1 ? "s" : ""}
-                  </option>
-                ))}
-              </select>
+              <CustomSelect
+                value={String(rating)}
+                onChange={(val) => setRating(Number(val))}
+                options={[5, 4, 3, 2, 1].map((n) => ({
+                  value: String(n),
+                  label: `${n} Star${n > 1 ? "s" : ""}`,
+                }))}
+              />
             </div>
 
             <div className="space-y-1.5">
@@ -321,7 +320,7 @@ export default function CustomerReviewsPage() {
                 entity.salonName ||
                 "";
 
-              let serviceName =
+              const serviceName =
                 (typeof review.service === "string"
                   ? review.service
                   : review.service?.name) ||

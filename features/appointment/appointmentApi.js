@@ -20,7 +20,7 @@ export const appointmentApi = baseApi.injectEndpoints({
                 method: "PATCH",
                 body: data,
             }),
-            invalidatesTags: ["appointments"],
+            invalidatesTags: ["appointments", "overview"],
         }),
 
 
@@ -36,10 +36,30 @@ export const appointmentApi = baseApi.injectEndpoints({
         }),
 
 
+        getAppointmentEvents: builder.query({
+            query: (id) => ({
+                url: `/appointments/${id}/events`,
+                method: "GET",
+            }),
+            providesTags: ["appointments"],
+        }),
+
         getMyAppointment: builder.query({
-            query: () => ({
+            // The API pages by 10; calendars, counts and customer lists need the full set.
+            query: (params) => ({
                 url: "/appointments/me",
                 method: "GET",
+                params: { limit: 200, ...(params || {}) },
+            }),
+            providesTags: ["appointments"],
+        }),
+
+        /** Every booking in the salons the user owns or works the desk for. */
+        getSalonAppointments: builder.query({
+            query: (params) => ({
+                url: "/appointments/salon",
+                method: "GET",
+                params: { limit: 200, ...(params || {}) },
             }),
             providesTags: ["appointments"],
         }),
@@ -50,6 +70,8 @@ export const appointmentApi = baseApi.injectEndpoints({
 export const {
     useCreateAppointmentMutation,
     useGetMyAppointmentQuery,
+    useGetSalonAppointmentsQuery,
     useGetSingleAppointmentQuery,
+    useGetAppointmentEventsQuery,
     useUpdateStatusMutation,
 } = appointmentApi;

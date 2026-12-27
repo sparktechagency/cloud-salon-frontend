@@ -15,7 +15,7 @@ export default function GetStartedCta() {
           Join Cloud Salon today and start connecting with customers who are looking for exactly what you offer.
         </p>
         <div>
-          <Button href="/register?role=professional" variant="primary" size="md">
+          <Button href="/register?type=independent_professional" variant="primary" size="md">
             Start Your Professional Profile
           </Button>
         </div>

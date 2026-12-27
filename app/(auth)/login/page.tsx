@@ -11,12 +11,13 @@ import { useDispatch } from "react-redux";
 import { Loader2, Eye, EyeOff, Mail, Lock } from "lucide-react";
 import { Suspense, useState, useEffect } from "react";
 import { useLoginMutation } from "@/features/auth/authApi";
-import { setCredentials, logout } from "@/features/auth/authSlice";
-import { saveToken, saveRefreshToken, saveUser } from "@/utils/storage";
+import { logout } from "@/features/auth/authSlice";
+import { resolvePostAuthPath, startSession } from "@/utils/session";
+import { resolveSiteRole } from "@/utils/accountHome";
 
 const loginSchema = z.object({
   email: z.string().min(1, "Email is required").email("Please enter a valid email address"),
-  password: z.string().min(1, "Password is required").min(6, "Password must be at least 6 characters"),
+  password: z.string().min(1, "Password is required"),
 });
 
 type LoginFormValues = z.infer<typeof loginSchema>;
@@ -33,6 +34,10 @@ function LoginFormContent() {
     searchParams.get("redirect") ||
     searchParams.get("callbackUrl") ||
     (typeof window !== "undefined" ? sessionStorage.getItem("pendingBookingUrl") : null);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
 
   useEffect(() => {
     if (searchParams.get("logout") === "true") {
@@ -61,95 +66,34 @@ function LoginFormContent() {
         password: data.password,
       }).unwrap();
 
-      const tokenData = res?.data?.accessToken || res?.accessToken || res?.token;
-      const refreshToken = res?.data?.refreshToken || res?.refreshToken;
-      const userData = res?.data?.user || res?.data || res?.user;
+      const account = { ...(res?.data?.user || {}), ...(res?.data || {}) };
+      delete account.user;
 
-      const rawRole =
-        res?.data?.role ||
-        res?.role ||
-        res?.data?.user?.role ||
-        res?.user?.role ||
-        userData?.role ||
-        "";
-
-      const role = String(rawRole).toLowerCase().trim();
-
-      // Customer, Professional, Salon Owner, Salon Manager, Receptionist, and Salon Employee are allowed.
-      // Super admin or Admin are blocked from the public website login.
-      const isCustomer = role === "customer" || role === "user";
-      const isProfessional = role === "professional" || role === "salon_employee";
-      const isBusiness =
-        role === "business" ||
-        role === "salon_owner" ||
-        role === "salonowner" ||
-        role === "salon-owner" ||
-        role === "salon_manager" ||
-        role === "receptionist";
-
-      if (!isCustomer && !isProfessional && !isBusiness) {
-        throw new Error("Access denied. Only Customer, Professional, Salon Owner, and Salon Staff accounts can log in here.");
+      // Admin accounts have their own panel and do not belong to any area of this site.
+      if (!resolveSiteRole(account) || /admin/i.test(String(account.role || ""))) {
+        throw new Error("Access denied. This account cannot be used on the public website.");
       }
 
-      if (tokenData) {
-        // 1. Immediately persist on client (in-memory, localStorage, and client cookies)
-        saveToken(tokenData);
-        if (refreshToken) saveRefreshToken(refreshToken);
-        if (userData) saveUser(userData);
-
-        // 2. Dispatch to Redux store
-        dispatch(
-          setCredentials({
-            token: tokenData,
-            refreshToken: refreshToken || null,
-            user: userData || null,
-          })
-        );
-
-        // 3. Establish server HTTP session cookies in background
-        try {
-          await fetch("/api/auth/session", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            credentials: "include",
-            body: JSON.stringify({
-              token: tokenData,
-              refreshToken: refreshToken || null,
-              role: role,
-              user: userData || null,
-            }),
-          });
-        } catch {
-          // If server cookie call has minor delay or error, client storage already ensures active session
-        }
+      const user = await startSession(dispatch, account);
+      const targetPath = await resolvePostAuthPath(dispatch, user, redirectParam);
+      if (typeof window !== "undefined") {
+        sessionStorage.removeItem("pendingBookingUrl");
       }
 
       toast.success(res?.message || "User logged in successfully.");
 
-      // Check role & determine destination path
-      let targetPath = "/customer/overview";
-      if (isBusiness) {
-        targetPath = "/business/dashboard";
-      } else if (isProfessional) {
-        targetPath = "/professional/dashboard";
-      } else if (isCustomer) {
-        if (redirectParam) {
-          if (typeof window !== "undefined") {
-            sessionStorage.removeItem("pendingBookingUrl");
-          }
-          targetPath = redirectParam;
-        } else {
-          targetPath = "/customer/overview";
-        }
-      }
-
-      // Smooth redirection delay
       setIsRedirecting(true);
-      await new Promise((resolve) => setTimeout(resolve, 1200));
       router.push(targetPath);
     } catch (err: unknown) {
       setIsRedirecting(false);
-      const error = err as { data?: { message?: string }; message?: string };
+      const error = err as { data?: { message?: string; code?: string }; message?: string };
+      if (error?.data?.code === "EMAIL_NOT_VERIFIED" || /verify your (account|email)/i.test(error?.data?.message || "")) {
+        toast.info("Please verify your email first. We have sent you a new code.");
+        const params = new URLSearchParams({ email: data.email });
+        if (redirectParam) params.set("redirect", redirectParam);
+        router.push(`/verify-email?${params.toString()}`);
+        return;
+      }
       toast.error(error?.data?.message || error?.message || "Login failed. Please check your credentials.");
     }
   };
@@ -159,7 +103,7 @@ function LoginFormContent() {
     : "/register";
 
   return (
-    <div className="max-w-md mx-auto w-full space-y-5">
+    <div className="max-w-md mx-auto w-full space-y-4">
       <div className="space-y-1">
         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
           Welcome back
@@ -170,11 +114,11 @@ function LoginFormContent() {
       </div>
 
       {/* Form */}
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-3.5">
         {/* Email Field */}
         <div className="space-y-1.5 text-left">
           <label className="text-xs font-bold text-foreground block">
-            Email or username
+            Email address
           </label>
           <div className="relative">
             <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none">
@@ -185,7 +129,7 @@ function LoginFormContent() {
               placeholder="you@example.com"
               suppressHydrationWarning
               {...register("email")}
-              className={`w-full pl-10 pr-3.5 py-3 rounded-xl border text-sm transition-all focus:outline-none focus:ring-2 ${
+              className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl border text-sm transition-all focus:outline-none focus:ring-2 ${
                 errors.email
                   ? "border-destructive bg-destructive/10 focus:ring-destructive/30"
                   : "border-border bg-card text-foreground focus:border-[#D99722] focus:ring-[#D99722]/20"
@@ -217,7 +161,7 @@ function LoginFormContent() {
               type={showPassword ? "text" : "password"}
               placeholder="••••••••"
               {...register("password")}
-              className={`w-full pl-10 pr-10 py-3 rounded-xl border text-sm transition-all focus:outline-none focus:ring-2 ${
+              className={`w-full pl-10 pr-10 py-2.5 rounded-xl border text-sm transition-all focus:outline-none focus:ring-2 ${
                 errors.password
                   ? "border-destructive bg-destructive/10 focus:ring-destructive/30"
                   : "border-border bg-card text-foreground focus:border-[#D99722] focus:ring-[#D99722]/20"
@@ -246,7 +190,7 @@ function LoginFormContent() {
         <button
           type="submit"
           disabled={isSubmitting || isLoading || isRedirecting}
-          className="w-full py-3.5 bg-[#D99722] hover:bg-[#C2841B] active:scale-[0.99] text-white font-bold rounded-xl shadow-lg shadow-[#D99722]/20 transition-all text-sm cursor-pointer flex items-center justify-center gap-2 mt-3 disabled:opacity-70"
+          className="w-full py-3 bg-[#D99722] hover:bg-[#C2841B] active:scale-[0.99] text-white font-bold rounded-xl shadow-lg shadow-[#D99722]/20 transition-all text-sm cursor-pointer flex items-center justify-center gap-2 mt-2 disabled:opacity-70"
         >
           {isLoading || isSubmitting || isRedirecting ? (
             <>

@@ -40,7 +40,6 @@ export default function CustomerFavoritesPage() {
 
     // Salon specifics
     const salonType = entity.businessType || roleRef.title || "Hair & Beauty Salon";
-    const salonBadge = entity.status === "active" ? "Open Today" : "Verified";
     const coverImg =
       (Array.isArray(entity.photos) && entity.photos[0]) ||
       (Array.isArray(roleRef.photos) && roleRef.photos[0]) ||
@@ -55,19 +54,15 @@ export default function CustomerFavoritesPage() {
     const salonObj = roleRef.salon || entity.salon || {};
     const salonName = salonObj.name || "";
     const salonId = salonObj._id || salonObj.id || "";
-    const badgeText = entity.isSalonOwner
-      ? "Salon Owner & Pro"
-      : roleRef.isVerified || entity.isVerified
-      ? "Verified Pro"
-      : "Specialist";
-    const startingPrice = roleRef.startingPriceInUSD || entity.startingPriceInUSD || 35;
+    const badgeText = entity.providerTypeLabel || (roleRef.isVerified ? "Verified" : "Professional");
+    const startingPrice = roleRef.startingPriceInUSD || entity.startingPriceInUSD || 0;
 
     const rating =
       roleRef.avgRating !== undefined
         ? roleRef.avgRating
         : entity.avgRating !== undefined
         ? entity.avgRating
-        : 5.0;
+        : 0;
     const reviewCount =
       roleRef.totalReviews !== undefined
         ? roleRef.totalReviews
@@ -77,7 +72,7 @@ export default function CustomerFavoritesPage() {
 
     const location = entity.address?.city
       ? `${entity.address.city}${entity.address.state ? ", " + entity.address.state : ""}`
-      : "Location N/A";
+      : "";
 
     return {
       raw: wItem,
@@ -87,7 +82,6 @@ export default function CustomerFavoritesPage() {
       name,
       type: itemType,
       salonType,
-      salonBadge,
       coverImg,
       logoImg,
       proAvatar,
@@ -204,10 +198,6 @@ export default function CustomerFavoritesPage() {
                       </span>
 
                       <div className="flex items-center gap-1.5">
-                        <span className="bg-[#D99722] text-white text-[10px] font-bold px-2.5 py-1 rounded-full shadow-xs">
-                          {item.salonBadge}
-                        </span>
-
                         <button
                           type="button"
                           onClick={(e) => {
@@ -260,7 +250,7 @@ export default function CustomerFavoritesPage() {
                           {/* 3. Rating */}
                           <div className="flex items-center gap-1 text-xs pt-0.5">
                             <Star className="w-3.5 h-3.5 fill-[#D99722] text-[#D99722] shrink-0" />
-                            <span className="font-bold text-foreground">{item.rating}</span>
+                            <span className="font-bold text-foreground">{item.reviewCount > 0 ? Number(item.rating).toFixed(1) : "New"}</span>
                             <span className="text-muted-foreground text-[11px]">({item.reviewCount})</span>
                           </div>
                         </div>
@@ -365,10 +355,12 @@ export default function CustomerFavoritesPage() {
                         )}
 
                         {/* 3. Starting Price */}
-                        <div className="text-xs font-semibold text-foreground">
-                          <span className="text-muted-foreground font-normal">Starting from </span>
-                          <span className="text-[#D99722] font-bold">${item.startingPrice}</span>
-                        </div>
+                        {item.startingPrice > 0 && (
+                          <div className="text-xs font-semibold text-foreground">
+                            <span className="text-muted-foreground font-normal">Starting from </span>
+                            <span className="text-[#D99722] font-bold">${item.startingPrice}</span>
+                          </div>
+                        )}
 
                         {/* 4. Location */}
                         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -379,7 +371,7 @@ export default function CustomerFavoritesPage() {
                         {/* 5. Rating */}
                         <div className="flex items-center gap-1 text-xs pt-0.5">
                           <Star className="w-3.5 h-3.5 fill-[#D99722] text-[#D99722] shrink-0" />
-                          <span className="font-bold text-foreground">{item.rating}</span>
+                          <span className="font-bold text-foreground">{item.reviewCount > 0 ? Number(item.rating).toFixed(1) : "New"}</span>
                           <span className="text-muted-foreground text-[11px]">({item.reviewCount})</span>
                         </div>
                       </div>

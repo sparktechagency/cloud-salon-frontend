@@ -28,13 +28,30 @@ import {
   useChangePasswordMutation,
 } from "@/features/profile/profileApi";
 import { useCreateBusinessMutation } from "@/features/business/businessApi";
-import { useGetAllProfessionalQuery } from "@/features/profesional/profesionalApi";
+import { useUploadMutation } from "@/features/upload/uploadApi";
 import { PhoneInput } from "@/components/ui/phone-input";
+import CategoryPicker, { toIdList } from "@/components/shared/CategoryPicker";
+import ChangeAccountType from "@/components/shared/ChangeAccountType";
+import VerificationSection from "@/components/professional/VerificationSection";
+import { useDashboardAccount } from "@/components/dashboard/useDashboardAccount";
+import { ACCOUNT_TYPE_LABELS, AccountType } from "@/utils/accountHome";
+import { getErrorMessage } from "@/utils/getErrorMessage";
 
-type SettingsTab = "Basic Info" | "Professional Info" | "Change Password";
+type SettingsTab = "Basic Info" | "Professional Info" | "Verification" | "Change how you work" | "Change Password";
+
+// How the account works is decided by signup, salon invitations and salon ownership.
+const WORK_MODEL_TEXT: Record<AccountType, string> = {
+  customer: "",
+  independent_professional: "You set your own prices and hours and rent workspaces when you need them.",
+  salon_professional: "You work through a salon that invited you. The salon manages your hours and workspace.",
+  salon_owner: "You run a salon and also provide services yourself.",
+};
 
 export default function ProfessionalSettingsPage() {
   const [activeTab, setActiveTab] = useState<SettingsTab>("Basic Info");
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("tab") === "verification") setActiveTab("Verification");
+  }, []);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -46,7 +63,8 @@ export default function ProfessionalSettingsPage() {
 
   // RTK Query Hooks
   const { data: profileResponse, isLoading: isProfileLoading } = useGetMyProfileQuery(undefined);
-  const { data: proResponse, isLoading: isProLoading } = useGetAllProfessionalQuery(undefined);
+  const { accountType, providesServices, onboarding } = useDashboardAccount();
+  const [uploadImage, { isLoading: isUploadingPhoto }] = useUploadMutation();
   const [updateMyProfile, { isLoading: isUpdating }] = useUpdateMyProfileMutation();
   const [createBusiness, { isLoading: isUpdatingBusiness }] = useCreateBusinessMutation();
   const [changePassword, { isLoading: isChangingPassword }] = useChangePasswordMutation();
@@ -68,6 +86,8 @@ export default function ProfessionalSettingsPage() {
     bio: "",
     experienceYears: 0,
     specialties: [] as string[],
+    categories: [] as string[],
+    subCategories: [] as string[],
     startingPriceInUSD: 0,
   });
   const [newSpecialtyInput, setNewSpecialtyInput] = useState("");
@@ -99,50 +119,40 @@ export default function ProfessionalSettingsPage() {
     }
   }, [profileData]);
 
-  // Sync About Profile data from roleRef (from profileResponse or proResponse)
+  // Load the account's own professional profile
   useEffect(() => {
-    const profile = profileResponse?.data || profileResponse;
-    const proList = proResponse?.data || [];
-    const pro = Array.isArray(proList) ? proList[0] : proList;
-    const rRef =
-      profile?.roleRef ||
-      pro?.roleRef ||
-      pro?.professional?.roleRef ||
-      {};
+    const own = profileResponse?.data?.roleRef;
+    if (!own || typeof own !== "object") return;
+    setAboutForm({
+      title: own.title || "",
+      quote: own.quote || "",
+      bio: own.bio || "",
+      experienceYears: Number(own.experienceYears) || 0,
+      specialties: Array.isArray(own.specialties) ? own.specialties : [],
+      startingPriceInUSD: Number(own.startingPriceInUSD) || 0,
+      categories: toIdList(own.categories, own.category),
+      subCategories: toIdList(own.subCategories, own.subCategory),
+    });
+  }, [profileResponse]);
 
-    if (
-      rRef &&
-      (rRef.title ||
-        rRef.quote ||
-        rRef.bio ||
-        rRef.experienceYears ||
-        rRef.specialties?.length ||
-        rRef.startingPriceInUSD)
-    ) {
-      setAboutForm({
-        title: rRef.title || "",
-        quote: rRef.quote || "",
-        bio: rRef.bio || "",
-        experienceYears: typeof rRef.experienceYears === "number" ? rRef.experienceYears : 0,
-        specialties: Array.isArray(rRef.specialties) ? rRef.specialties : [],
-        startingPriceInUSD: typeof rRef.startingPriceInUSD === "number" ? rRef.startingPriceInUSD : 0,
-      });
-    }
-  }, [profileResponse, proResponse]);
-
-  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      if (!file.type.startsWith("image/")) {
-        toast.error("Please select a valid image file");
-        return;
-      }
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setAvatarPreview(reader.result as string);
-      };
-      reader.readAsDataURL(file);
-      toast.success("Profile photo preview updated!");
+    e.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      toast.error("Please select a valid image file");
+      return;
+    }
+    const body = new FormData();
+    body.append("image", file);
+    try {
+      const res = await uploadImage(body).unwrap();
+      const url = res?.data?.images?.[0];
+      if (!url) throw new Error("No image was returned");
+      setAvatarPreview(url);
+      toast.success("Photo uploaded. Save changes to use it.");
+    } catch (err: any) {
+      toast.error(getErrorMessage(err, "The photo could not be uploaded"));
     }
   };
 
@@ -155,18 +165,6 @@ export default function ProfessionalSettingsPage() {
         phone: {
           countryCode: profileData?.phone?.countryCode || "",
           number: profileForm.phone || "",
-        },
-        address: {
-          line1: profileData?.address?.line1 || "",
-          line2: profileData?.address?.line2 || "",
-          city: profileData?.address?.city || "",
-          state: profileData?.address?.state || "",
-          country: profileData?.address?.country || "",
-          postalCode: profileData?.address?.postalCode || "",
-        },
-        location: {
-          type: profileData?.location?.type || "Point",
-          coordinates: profileData?.location?.coordinates || [0, 0],
         },
       };
 
@@ -199,17 +197,6 @@ export default function ProfessionalSettingsPage() {
     }));
   };
 
-  const quickSpecialtySuggestions = [
-    "Skin Fades",
-    "Beard Sculpting",
-    "Hot Towel Shave",
-    "Scissors Cut",
-    "Hair Styling",
-    "Coloring & Highlights",
-    "Balayage",
-    "Keratin Treatment",
-  ];
-
   // Save About Profile via useCreateBusinessMutation
   const handleSaveAboutProfile = async () => {
     try {
@@ -219,6 +206,8 @@ export default function ProfessionalSettingsPage() {
         bio: aboutForm.bio.trim(),
         experienceYears: Number(aboutForm.experienceYears) || 0,
         specialties: aboutForm.specialties,
+        categories: aboutForm.categories,
+        subCategories: aboutForm.subCategories,
         startingPriceInUSD: Number(aboutForm.startingPriceInUSD) || 0,
       };
 
@@ -252,7 +241,8 @@ export default function ProfessionalSettingsPage() {
           {(
             [
               "Basic Info",
-              "Professional Info",
+              ...(providesServices ? ["Professional Info", "Verification"] : []),
+              "Change how you work",
               "Change Password",
             ] as SettingsTab[]
           ).map((tab) => {
@@ -340,9 +330,10 @@ export default function ProfessionalSettingsPage() {
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
+                        disabled={isUploadingPhoto}
                         className="px-4 py-1.5 rounded-sm bg-primary hover:bg-primary/90 text-primary-foreground text-xs sm:text-sm font-medium transition-colors cursor-pointer"
                       >
-                        Change photo
+                        {isUploadingPhoto ? "Uploading..." : "Change photo"}
                       </button>
                     </div>
                   </div>
@@ -411,7 +402,7 @@ export default function ProfessionalSettingsPage() {
                     <button
                       type="button"
                       onClick={handleSaveProfile}
-                      disabled={isUpdating}
+                      disabled={isUpdating || isUploadingPhoto}
                       className="px-6 py-3 rounded-sm bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-medium transition-colors cursor-pointer shadow-xs active:scale-[0.98] disabled:opacity-50 flex items-center gap-2"
                     >
                       {isUpdating && <Loader2 className="w-4 h-4 animate-spin" />}
@@ -424,8 +415,11 @@ export default function ProfessionalSettingsPage() {
           )}
 
           {/* ------------------------------------------------------------- */}
-          {/* TAB 2: ABOUT PROFILE (NEW) */}
+          {/* TAB 2: PROFESSIONAL PROFILE */}
           {/* ------------------------------------------------------------- */}
+          {activeTab === "Verification" && <VerificationSection />}
+          {activeTab === "Change how you work" && <ChangeAccountType />}
+
           {activeTab === "Professional Info" && (
             <div className="space-y-6">
               <div className="border-b border-border pb-3">
@@ -443,7 +437,7 @@ export default function ProfessionalSettingsPage() {
                 </p>
               </div>
 
-              {isProfileLoading || isProLoading ? (
+              {isProfileLoading ? (
                 <div className="space-y-4 py-4 animate-pulse">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="h-10 bg-muted/60 dark:bg-zinc-800/60 rounded-md" />
@@ -466,7 +460,7 @@ export default function ProfessionalSettingsPage() {
                         type="text"
                         value={aboutForm.title}
                         onChange={(e) => setAboutForm({ ...aboutForm, title: e.target.value })}
-                        placeholder="Master Barber & Grooming Specialist"
+                        placeholder="Your professional title"
                         className="w-full bg-accent/50 border border-border rounded-sm px-4 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-primary placeholder:text-muted-foreground/50"
                       />
                     </div>
@@ -484,7 +478,7 @@ export default function ProfessionalSettingsPage() {
                         type="text"
                         value={aboutForm.quote}
                         onChange={(e) => setAboutForm({ ...aboutForm, quote: e.target.value })}
-                        placeholder="Precision fades and classic hot towel shaves crafted with care."
+                        placeholder="One line customers see first"
                         className="w-full bg-accent/50 border border-border rounded-sm px-4 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-primary placeholder:text-muted-foreground/50"
                       />
                     </div>
@@ -541,6 +535,45 @@ export default function ProfessionalSettingsPage() {
                     </div>
                   </div>
 
+                  {/* How the account works (read-only) */}
+                  {accountType && (
+                    <div className="p-4 rounded-sm bg-accent/40 border border-border space-y-1">
+                      <p className="text-sm font-semibold text-foreground">{ACCOUNT_TYPE_LABELS[accountType]}</p>
+                      <p className="text-xs text-muted-foreground">{WORK_MODEL_TEXT[accountType]}</p>
+                      {accountType === "salon_professional" && onboarding?.capabilities?.memberships?.length > 0 && (
+                        <p className="text-xs text-foreground">
+                          Working at:{" "}
+                          {onboarding.capabilities.memberships
+                            .map((m: any) => m.salon?.name)
+                            .filter(Boolean)
+                            .join(", ")}
+                        </p>
+                      )}
+                      {accountType === "independent_professional" && (
+                        <p className="text-xs text-muted-foreground">
+                          Opening a salon or joining one?{" "}
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab("Change how you work")}
+                            className="text-primary font-semibold hover:underline cursor-pointer"
+                          >
+                            Change how you work
+                          </button>
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Professional categories */}
+                  <CategoryPicker
+                    entityType="professional"
+                    label="Professional categories"
+                    value={aboutForm.categories}
+                    onChange={(categories) => setAboutForm((prev) => ({ ...prev, categories }))}
+                    subValue={aboutForm.subCategories}
+                    onSubChange={(subCategories) => setAboutForm((prev) => ({ ...prev, subCategories }))}
+                  />
+
                   {/* Specialties Tag Input */}
                   <div className="space-y-2">
                     <label className="text-xs font-semibold text-foreground block">
@@ -551,7 +584,7 @@ export default function ProfessionalSettingsPage() {
                     <div className="flex flex-wrap gap-2 min-h-[38px] p-2.5 rounded-sm bg-accent/30 border border-border">
                       {aboutForm.specialties.length === 0 ? (
                         <span className="text-xs text-muted-foreground italic py-1 px-1">
-                          No specialties added yet. Type below or click recommendations to add.
+                          No specialties added yet. Type below to add your skills.
                         </span>
                       ) : (
                         aboutForm.specialties.map((item, idx) => (
@@ -597,38 +630,6 @@ export default function ProfessionalSettingsPage() {
                       </button>
                     </div>
 
-                    {/* Quick Recommendations */}
-                    <div className="pt-1">
-                      <p className="text-[11px] text-muted-foreground font-medium mb-1.5">
-                        Quick recommendations:
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {quickSpecialtySuggestions.map((suggestion) => {
-                          const isAlreadyAdded = aboutForm.specialties.includes(suggestion);
-                          return (
-                            <button
-                              key={suggestion}
-                              type="button"
-                              disabled={isAlreadyAdded}
-                              onClick={() => {
-                                if (!isAlreadyAdded) {
-                                  setAboutForm((prev) => ({
-                                    ...prev,
-                                    specialties: [...prev.specialties, suggestion],
-                                  }));
-                                }
-                              }}
-                              className={`text-[11px] px-2.5 py-1 rounded-full border transition-all cursor-pointer ${isAlreadyAdded
-                                  ? "bg-muted text-muted-foreground/50 border-border cursor-not-allowed"
-                                  : "bg-card hover:bg-accent text-muted-foreground hover:text-foreground border-border hover:border-primary/50"
-                                }`}
-                            >
-                              + {suggestion}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
                   </div>
 
                   {/* Bio Textarea */}
@@ -645,7 +646,7 @@ export default function ProfessionalSettingsPage() {
                       rows={4}
                       value={aboutForm.bio}
                       onChange={(e) => setAboutForm({ ...aboutForm, bio: e.target.value })}
-                      placeholder="Specializing in modern fades, traditional straight-razor shaves, and tailored beard sculpts with over 7 years in premium barbershops."
+                      placeholder="Your background, training and what customers can expect"
                       className="w-full bg-accent/50 border border-border rounded-sm px-4 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-primary placeholder:text-muted-foreground/50 resize-y min-h-[100px]"
                     />
                   </div>
@@ -689,7 +690,7 @@ export default function ProfessionalSettingsPage() {
                 <div className="space-y-1">
                   <h4 className="font-bold text-sm text-foreground">Password</h4>
                   <p className="text-xs text-muted-foreground">
-                    Last changed 2 months ago
+                    Use at least 8 characters and do not reuse a password from another site.
                   </p>
                 </div>
                 <div className="pt-1">
@@ -732,8 +733,8 @@ export default function ProfessionalSettingsPage() {
               if (!passwordForm.newPassword.trim()) {
                 errors.newPassword = "New password is required";
                 isValid = false;
-              } else if (passwordForm.newPassword.length < 6) {
-                errors.newPassword = "Password must be at least 6 characters";
+              } else if (passwordForm.newPassword.length < 8) {
+                errors.newPassword = "Password must be at least 8 characters";
                 isValid = false;
               }
               if (!passwordForm.confirmPassword.trim()) {

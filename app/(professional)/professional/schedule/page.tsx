@@ -1,7 +1,5 @@
-export default function Page() {
-  return (
-    <div className="p-8 text-foreground">
-      <h1 className="text-xl font-semibold">this is schedule page</h1>
-    </div>
-  );
+import { redirect } from "next/navigation";
+
+export default function ScheduleRedirect() {
+  redirect("/professional/calendar");
 }

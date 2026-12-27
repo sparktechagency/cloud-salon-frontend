@@ -1,7 +1,5 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import BusinessProfileView from "@/components/dashboard/BusinessProfileView";
-
-export default function ProfessionalBusinessPage() {
-  return <BusinessProfileView />;
+export default function BusinessRedirect() {
+  redirect("/onboarding/business/saloninfo");
 }

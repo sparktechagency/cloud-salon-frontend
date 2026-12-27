@@ -8,19 +8,18 @@ import { toast } from 'sonner';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { useDispatch } from 'react-redux';
 import { useResendOtpMutation, useVerifyOtpMutation } from '@/features/auth/authApi';
-import { setCredentials } from '@/features/auth/authSlice';
-import { saveToken, saveRefreshToken, saveUser } from '@/utils/storage';
-import OnboardingModal from '@/components/auth/OnboardingModal';
+import { resolvePostAuthPath, startSession } from '@/utils/session';
+import { normalizeAccountType } from '@/utils/accountHome';
 
 export default function VerifyEmailForm() {
   const searchParams = useSearchParams();
   const email = searchParams.get('email') || '';
+  const redirect = searchParams.get('redirect') || searchParams.get('callbackUrl');
   const router = useRouter();
   const dispatch = useDispatch();
 
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const [otpError, setOtpError] = useState('');
-  const [showOnboardingModal, setShowOnboardingModal] = useState(false);
   const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   const [verifyOtp, { isLoading: isVerifying }] = useVerifyOtpMutation();
@@ -63,78 +62,22 @@ export default function VerifyEmailForm() {
     try {
       const res = await verifyOtp({ email, oneTimeCode: parseInt(otp.join(''), 10) }).unwrap();
 
-      const tokenData = res?.data?.accessToken || res?.accessToken || res?.token;
-      const refreshToken = res?.data?.refreshToken || res?.refreshToken;
-      const userData = res?.data || res?.user;
-
-      let savedRole = "";
-      if (typeof window !== "undefined") {
-        savedRole =
-          sessionStorage.getItem("pending_registration_role") ||
-          localStorage.getItem("pending_registration_role") ||
-          "";
-      }
-      const queryRole = searchParams.get("role");
-      const apiRole = res?.data?.role || res?.role || userData?.role;
-      const rawRole = (queryRole || savedRole || apiRole || "customer").toLowerCase().trim();
-
-      let normalizedRole = "customer";
-      if (
-        rawRole === "business" ||
-        rawRole === "salon_owner" ||
-        rawRole === "salonowner" ||
-        rawRole === "salon-owner"
-      ) {
-        normalizedRole = "business";
-      } else if (rawRole === "professional" || rawRole === "pro") {
-        normalizedRole = "professional";
-      } else {
-        normalizedRole = "customer";
+      const account = res?.data || {};
+      if (!account.accessToken) {
+        // Already-verified addresses get no session back; they just need to log in.
+        toast.success('Your email is verified. Please log in.');
+        router.push(redirect ? `/login?redirect=${encodeURIComponent(redirect)}` : '/login');
+        return;
       }
 
-      if (tokenData) {
-        saveToken(tokenData);
-        if (refreshToken) saveRefreshToken(refreshToken);
-        const resolvedUser = userData ? { ...userData, role: normalizedRole } : null;
-        if (resolvedUser) saveUser(resolvedUser);
-
-        dispatch(
-          setCredentials({
-            token: tokenData,
-            refreshToken: refreshToken || null,
-            user: resolvedUser,
-          })
-        );
-
-        try {
-          await fetch("/api/auth/session", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            credentials: "include",
-            body: JSON.stringify({
-              token: tokenData,
-              refreshToken: refreshToken || null,
-              role: normalizedRole,
-              user: resolvedUser,
-            }),
-          });
-        } catch {}
-      }
-
-      // Cleanup pending registration storage
-      if (typeof window !== "undefined") {
-        sessionStorage.removeItem("pending_registration_role");
-        localStorage.removeItem("pending_registration_role");
-      }
-
-      toast.success(res?.message || 'Verification Successful');
-      if (normalizedRole === 'business') {
-        router.push('/onboarding/business/saloninfo');
-      } else if (normalizedRole === 'professional') {
-        router.push('/professional/dashboard');
-      } else {
-        router.push('/customer/overview');
-      }
+      // The API returns accountType; the ?type= from sign-up only covers older responses without it.
+      const user = await startSession(
+        dispatch,
+        account,
+        account.accountType ? {} : { accountType: normalizeAccountType(searchParams.get('type')) },
+      );
+      toast.success(res?.message || 'Email verified successfully');
+      router.push(await resolvePostAuthPath(dispatch, user, redirect));
     } catch (err) {
       const error = err as { data?: { message?: string } };
       const msg = error?.data?.message || 'Invalid code. Please try again.';
@@ -253,12 +196,6 @@ export default function VerifyEmailForm() {
           Log In
         </Link>
       </p>
-
-      {/* Onboarding Modal Popup for Professional Role */}
-      <OnboardingModal
-        open={showOnboardingModal}
-        onOpenChange={setShowOnboardingModal}
-      />
     </div>
   );
 }

@@ -1,5 +1,5 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import BusinessWorkspacePage from "../workspace/page";
-
-export default BusinessWorkspacePage;
+export default function WorkSpaceRedirect() {
+  redirect("/business/workspace");
+}

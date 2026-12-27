@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { logout } from "@/features/auth/authSlice";
 import { Loader2 } from "lucide-react";
 import { useGetMyProfileQuery } from "@/features/profile/profileApi";
+import { ACCOUNT_TYPE_LABELS, getHomePath, resolveAccountType, resolveSiteRole } from "@/utils/accountHome";
 import { removeStorage } from "@/utils/storage";
 import {
   Dialog,
@@ -46,7 +47,8 @@ export default function Navbar() {
 
   const profileData = profileResponse?.data;
   const currentUser = profileData || user;
-  const userRole = currentUser?.role || user?.role;
+  const userRole = resolveSiteRole(currentUser) || undefined;
+  const accountType = resolveAccountType(currentUser);
 
   const userImage = typeof currentUser?.image === "string" && currentUser.image.trim().length > 0 ? currentUser.image : null;
   const displayName =
@@ -349,10 +351,10 @@ export default function Navbar() {
                             </p>
                           </div>
                         </div>
-                        {currentUser?.role && (
+                        {accountType && (
                           <div className="pt-1">
                             <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#D99722]/15 text-[#D99722] capitalize border border-[#D99722]/20">
-                              {currentUser.role}
+                              {ACCOUNT_TYPE_LABELS[accountType]}
                             </span>
                           </div>
                         )}
@@ -665,7 +667,7 @@ export default function Navbar() {
 
                   <div className="space-y-1 pt-1">
                     <Link
-                      href={user?.role === 'professional' ? '/professional/dashboard' : user?.role === 'business' ? '/business/dashboard' : '/customer/overview'}
+                      href={getHomePath(currentUser)}
                       onClick={() => setMobileMenuOpen(false)}
                       className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-accent/50 text-foreground text-xs font-semibold hover:bg-accent"
                     >

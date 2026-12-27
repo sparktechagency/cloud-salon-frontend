@@ -18,6 +18,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
+import { getHomePath, resolveSiteRole } from "@/utils/accountHome";
 
 function PaymentSuccessContent() {
   const searchParams = useSearchParams();
@@ -30,13 +31,15 @@ function PaymentSuccessContent() {
       state.auth?.user
   );
 
-  const isProfessional = user?.role === "professional" || user?.role === "business";
-  const dashboardHref = isProfessional
-    ? "/professional/dashboard"
-    : "/customer/overview";
-  const bookingsHref = isProfessional
-    ? "/professional/appointments"
-    : "/customer/bookings";
+  // Providers pay for workspace rentals here, customers for service bookings.
+  const siteRole = resolveSiteRole(user);
+  const dashboardHref = getHomePath(user);
+  const bookingsHref =
+    siteRole === "business"
+      ? "/business/workspace"
+      : siteRole === "professional"
+        ? "/professional/workspace?tab=rentals"
+        : "/customer/bookings";
 
   useEffect(() => {
     // Current date and time formatted nicely

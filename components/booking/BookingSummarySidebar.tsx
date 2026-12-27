@@ -10,6 +10,7 @@ interface BookingSummarySidebarProps {
   subtotal: number;
   discount: number;
   platformFee?: number;
+  feePercentage?: number;
   total: number;
 }
 
@@ -20,18 +21,14 @@ export default function BookingSummarySidebar({
   proData,
   subtotal,
   discount,
-  platformFee,
+  platformFee = 0,
+  feePercentage = 0,
   total,
 }: BookingSummarySidebarProps) {
-  const calculatedFee =
-    platformFee !== undefined
-      ? platformFee
-      : Math.round(subtotal * 0.10 * 100) / 100;
-  const proName = proData?.name || "Professional Specialist";
-  const proTitle = proData?.title || "Master Barber & Grooming Specialist";
+  const proName = proData?.name || "Professional";
+  const proTitle = proData?.title || "";
   const proAvatar =
-    proData?.avatar ||
-    "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80";
+    proData?.avatar || "";
 
   return (
     <div className="lg:col-span-5 space-y-6">
@@ -111,10 +108,10 @@ export default function BookingSummarySidebar({
           <div className="flex justify-between items-center text-muted-foreground">
             <span className="flex items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5 text-[#D99722]" />
-              <span>Platform Fee (10%)</span>
+              <span>Platform Fee ({feePercentage}%)</span>
             </span>
             <span className="font-bold text-foreground">
-              ${calculatedFee.toFixed(2)} USD
+              ${platformFee.toFixed(2)} USD
             </span>
           </div>
         </div>
@@ -124,9 +121,6 @@ export default function BookingSummarySidebar({
           <span className="text-2xl font-extrabold text-[#D99722]">${total.toFixed(2)} <span className="text-xs font-normal text-muted-foreground">USD</span></span>
         </div>
 
-        <p className="text-[11px] text-muted-foreground/80 leading-tight">
-          Includes 10% platform fee for booking protection and secure payments.
-        </p>
       </div>
     </div>
   );

@@ -5,8 +5,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useDispatch } from "react-redux";
 import { Loader2, UserCheck } from "lucide-react";
 import { toast } from "sonner";
-import { saveToken, saveRefreshToken, saveUser } from "@/utils/storage";
-import { setCredentials } from "@/features/auth/authSlice";
+import { useAcceptInviteByTokenMutation } from "@/features/staff/staffApi";
+import { getErrorMessage } from "@/utils/getErrorMessage";
+import { resolvePostAuthPath, startSession } from "@/utils/session";
 
 function AcceptInviteContent() {
   const router = useRouter();
@@ -19,6 +20,7 @@ function AcceptInviteContent() {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [password, setPassword] = useState("");
+  const [acceptInvite] = useAcceptInviteByTokenMutation();
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -37,46 +39,17 @@ function AcceptInviteContent() {
         body.password = password;
       }
 
-      const res = await fetch("/api/v1/staff/accept-invite", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        toast.error(json?.message || "Failed to accept invitation");
+      const res = await acceptInvite(body).unwrap();
+      toast.success("Invitation accepted! Welcome to Cloud Salon.");
+      const data = res?.data || {};
+      if (!data.accessToken) {
+        router.push("/login?redirect=/onboarding");
         return;
       }
-
-      const data = json?.data || {};
-      if (data.accessToken) {
-        saveToken(data.accessToken);
-        if (data.refreshToken) saveRefreshToken(data.refreshToken);
-        const userObj = {
-          _id: data._id,
-          email: data.email,
-          role: data.role,
-          roles: data.roles,
-        };
-        saveUser(userObj);
-        dispatch(
-          setCredentials({
-            token: data.accessToken,
-            refreshToken: data.refreshToken,
-            user: userObj,
-          }),
-        );
-      }
-
-      toast.success("Invitation accepted! Welcome to Cloud Salon.");
-      const staffRole = data.staff?.staffRole;
-      if (staffRole === "manager" || staffRole === "receptionist") {
-        router.push("/business/dashboard");
-      } else {
-        router.push("/professional/dashboard");
-      }
-    } catch {
-      toast.error("Failed to accept invitation");
+      const user = await startSession(dispatch, data);
+      router.push(await resolvePostAuthPath(dispatch, user));
+    } catch (err: any) {
+      toast.error(getErrorMessage(err, "Failed to accept invitation"));
     } finally {
       setSubmitting(false);
     }

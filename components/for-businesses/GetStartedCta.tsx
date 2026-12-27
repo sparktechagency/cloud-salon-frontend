@@ -15,7 +15,7 @@ export default function GetStartedCta() {
           Join thousands of salons and beauty businesses that use Cloud Salon to manage their entire operation.
         </p>
         <div>
-          <Button href="/register?role=business" variant="primary" size="md">
+          <Button href="/register?type=salon_owner" variant="primary" size="md">
             Start Your Business
           </Button>
         </div>

@@ -1,7 +1,5 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import OnboardingPage from "@/app/onboarding/page";
-
-export default function ProfessionalOnboardingPage() {
-  return <OnboardingPage />;
+export default function ProfessionalOnboardingRedirect() {
+  redirect("/onboarding");
 }

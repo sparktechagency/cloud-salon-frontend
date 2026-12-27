@@ -16,6 +16,8 @@ export interface DisplaySlot extends ApiSlot {
 
 interface TimeStepProps {
   userId?: string;
+  serviceIds?: string[];
+  conflictMessage?: string;
   selectedDate: string;
   selectedTime: string;
   setSelectedTime: (t: string) => void;
@@ -28,6 +30,8 @@ interface TimeStepProps {
 
 export default function TimeStep({
   userId,
+  serviceIds = [],
+  conflictMessage = "",
   selectedDate,
   selectedTime,
   setSelectedTime,
@@ -43,8 +47,9 @@ export default function TimeStep({
     isLoading: isSlotsLoading,
     isFetching: isSlotsFetching,
   } = useGetProfessionalAvailabilityQuery(
-    { userId: userId || "", date: selectedDate },
-    { skip: !userId || !selectedDate }
+    { userId: userId || "", date: selectedDate, services: serviceIds },
+    // Always ask again: someone else may have taken a slot since the last look.
+    { skip: !userId || !selectedDate, refetchOnMountOrArgChange: true }
   );
 
   const rawApiSlots: ApiSlot[] = Array.isArray(availabilityRes?.data?.slots)
@@ -182,7 +187,7 @@ export default function TimeStep({
 
   const availableSlots = useMemo(() => mappedSlots.filter((s) => s.isAvailable), [mappedSlots]);
 
-  // Auto-sync or auto-select available slot when slots load or date changes
+  // Keep the chosen time in step with the live slots; never pick a time for the customer.
   useEffect(() => {
     if (availableSlots.length > 0) {
       const matched = availableSlots.find((s) => s.label === selectedTime);
@@ -190,15 +195,9 @@ export default function TimeStep({
         if (onSlotSelect) {
           onSlotSelect({ startsAt: matched.startsAt, endsAt: matched.endsAt });
         }
-      } else {
-        const firstAvailable = availableSlots[0];
-        setSelectedTime(firstAvailable.label);
-        if (onSlotSelect) {
-          onSlotSelect({ startsAt: firstAvailable.startsAt, endsAt: firstAvailable.endsAt });
-        }
       }
     }
-  }, [availableSlots, selectedTime, setSelectedTime, onSlotSelect]);
+  }, [availableSlots, selectedTime, onSlotSelect]);
 
   const handleSelectSlot = (slot: DisplaySlot) => {
     if (!slot.isAvailable) return;
@@ -209,7 +208,7 @@ export default function TimeStep({
   };
 
   const isSelectedSlotAvailable = availableSlots.some((s) => s.label === selectedTime);
-  const isDisabled = isSlotsLoading || availableSlots.length === 0 || !selectedTime || !isSelectedSlotAvailable;
+  const isDisabled = isSlotsFetching || availableSlots.length === 0 || !selectedTime || !isSelectedSlotAvailable;
 
   const renderSlotButton = (slot: DisplaySlot) => {
     const isSelected = selectedTime === slot.label && slot.isAvailable;
@@ -253,6 +252,13 @@ export default function TimeStep({
         <p className="text-xs sm:text-sm text-muted-foreground font-normal">
           Available and reserved schedule for <span className="font-bold text-foreground">{selectedDate || "selected date"}</span>
         </p>
+
+        {conflictMessage && (
+          <div role="alert" className="mt-3 p-3.5 rounded-xl border border-destructive/30 bg-destructive/5 text-xs sm:text-sm">
+            <p className="font-semibold text-foreground">That time is no longer available</p>
+            <p className="text-muted-foreground">{conflictMessage.replace(/\.\s*$/, "")}. Please choose another time below; nothing was charged.</p>
+          </div>
+        )}
 
         {isSlotsFetching && (
           <div className="inline-flex items-center gap-2 mt-2 px-3 py-1 rounded-lg bg-[#D99722]/10 border border-[#D99722]/20 text-xs text-[#D99722]">

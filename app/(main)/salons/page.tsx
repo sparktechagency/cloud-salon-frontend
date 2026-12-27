@@ -1,11 +1,14 @@
 "use client";
 
 import { useState, useEffect, Suspense } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
-import { Building2, Search, MapPin, Star, X, ChevronLeft, ArrowRight } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { Building2, Search, X, ChevronLeft, ArrowRight } from "lucide-react";
 import Image from "next/image";
 import { motion } from "framer-motion";
-import ChairImage from "@/components/shared/ChairImage";
+import Pager from "@/components/shared/Pager";
+import SalonCard from "@/components/salons/SalonCard";
+import SalonCategoryFilter from "@/components/salons/SalonCategoryFilter";
+import { useUrlFilters } from "@/hooks/use-url-filters";
 import Link from "next/link";
 import { GooglePlacesInput, GooglePlaceResult } from "@/components/ui/google-places-input";
 import { fastGeocode, fastReverseGeocode } from "@/lib/geocode";
@@ -15,8 +18,14 @@ import BottomCtaBanner from "@/components/shared/BottomCtaBanner";
 const GOOGLE_PLACES_GEOCODE_TYPES = ["geocode"];
 
 function SalonsContent() {
-  const router = useRouter();
+  const setFilters = useUrlFilters();
   const searchParams = useSearchParams();
+
+  const urlSearchTerm = searchParams.get("searchTerm") || "";
+  const urlCategory = searchParams.get("category") || "";
+  const page = Math.max(1, Number(searchParams.get("page")) || 1);
+  const [searchText, setSearchText] = useState(urlSearchTerm);
+  useEffect(() => setSearchText(urlSearchTerm), [urlSearchTerm]);
 
   const urlLatitude = searchParams.get("latitude") || "";
   const urlLongitude = searchParams.get("longitude") || "";
@@ -64,7 +73,12 @@ function SalonsContent() {
   const activeLng = longitude !== null && longitude !== "" ? String(longitude) : urlLongitude;
   const [distanceMiles, setDistanceMiles] = useState<string>("10");
 
-  const queryParams: Record<string, string> = {};
+  const queryParams: Record<string, string | number> = {
+    page,
+    limit: 12,
+    searchTerm: urlSearchTerm,
+    category: urlCategory,
+  };
   if (activeLat) queryParams.latitude = activeLat;
   if (activeLng) queryParams.longitude = activeLng;
   if (activeLat && activeLng && distanceMiles) {
@@ -73,7 +87,7 @@ function SalonsContent() {
   }
 
   // API Queries
-  const { data: salonsRes, isLoading: isSalonsLoading, isFetching } = useGetAllSalonsQuery(queryParams);
+  const { data: salonsRes, isLoading: isSalonsLoading, isFetching, isError } = useGetAllSalonsQuery(queryParams);
 
   const handlePlaceSelect = (place: GooglePlaceResult) => {
     setLocationAddress(place.address);
@@ -84,16 +98,7 @@ function SalonsContent() {
       sessionStorage.setItem("salons_search_address", place.address);
     } catch {}
 
-    const params = new URLSearchParams();
-    if (place.lat != null) params.set("latitude", String(place.lat));
-    if (place.lng != null) params.set("longitude", String(place.lng));
-
-    const queryStr = params.toString();
-    const targetUrl = queryStr ? `/salons?${queryStr}` : "/salons";
-    if (typeof window !== "undefined") {
-      window.history.replaceState(null, "", targetUrl);
-    }
-    router.replace(targetUrl, { scroll: false });
+    setFilters({ latitude: place.lat, longitude: place.lng });
   };
 
   const handleSearch = async () => {
@@ -116,16 +121,7 @@ function SalonsContent() {
       } catch {}
     }
 
-    const params = new URLSearchParams();
-    if (currentLat != null) params.set("latitude", String(currentLat));
-    if (currentLng != null) params.set("longitude", String(currentLng));
-
-    const queryStr = params.toString();
-    const targetUrl = queryStr ? `/salons?${queryStr}` : "/salons";
-    if (typeof window !== "undefined") {
-      window.history.replaceState(null, "", targetUrl);
-    }
-    router.replace(targetUrl, { scroll: false });
+    setFilters({ latitude: currentLat, longitude: currentLng });
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -141,56 +137,18 @@ function SalonsContent() {
     try {
       sessionStorage.removeItem("salons_search_address");
     } catch {}
-    if (typeof window !== "undefined") {
-      window.history.replaceState(null, "", "/salons");
-    }
-    router.replace("/salons", { scroll: false });
+    setFilters({ latitude: "", longitude: "" });
   };
 
-  const isValidImage = (url: any) =>
-    typeof url === "string" &&
-    url.trim().length > 0 &&
-    !url.includes("example.com");
+  const clearAllFilters = () => {
+    clearSearch();
+    setFilters({ latitude: "", longitude: "", searchTerm: "", category: "" });
+  };
 
-  // Map Salons Data
-  const rawApiSalons = Array.isArray(salonsRes?.data) ? salonsRes.data : [];
-  const mappedSalons = rawApiSalons.map((item: any) => {
-    const coverImg =
-      [item.photos?.[0], item.photos?.[1], item.logo].find(isValidImage) || "";
-
-    const logoImg =
-      [item.logo, item.createdBy?.image].find(isValidImage) || "";
-
-    const ownerName = item.createdBy
-      ? `${item.createdBy.firstName || ""} ${item.createdBy.lastName || ""}`.trim()
-      : null;
-
-    const locationStr = item.address
-      ? `${item.address.city || ""}${item.address.state ? ", " + item.address.state : ""}`.trim() || item.address.line1 || "Dhaka, Bangladesh"
-      : "Dhaka, Bangladesh";
-
-    return {
-      id: item._id,
-      name: item.name || "Beauty Salon",
-      salonType: item.businessType || "Hair & Beauty Salon",
-      category: item.businessType || "Beauty & Spa",
-      rating: item.avgRating || 5.0,
-      reviews: item.totalReviews || 0,
-      location:
-        item.distanceMiles != null
-          ? `${locationStr} • ${item.distanceMiles} mi away`
-          : locationStr,
-      distanceMiles: item.distanceMiles ?? null,
-      badge: item.status === "active" ? "Open Today" : "Verified",
-      coverImg,
-      logoImg,
-      ownerName,
-      description: item.description || "Full-service salon providing premium beauty, grooming, and styling services.",
-      tags: [item.businessType || "Beauty", item.address?.city || "Salon"],
-    };
-  });
-
-  const filteredSalons = mappedSalons;
+  const salons: any[] = Array.isArray(salonsRes?.data) ? salonsRes.data : [];
+  const total = salonsRes?.pagination?.total ?? salons.length;
+  const hasLocation = Boolean(activeLat && activeLng);
+  const hasFilters = hasLocation || Boolean(urlSearchTerm || urlCategory);
 
   return (
     <div className="min-h-screen bg-background text-foreground select-none transition-colors duration-200">
@@ -275,10 +233,7 @@ function SalonsContent() {
                             sessionStorage.removeItem("salons_search_address");
                           } catch {}
                           if (urlLatitude || urlLongitude || latitude || longitude) {
-                            if (typeof window !== "undefined") {
-                              window.history.replaceState(null, "", "/salons");
-                            }
-                            router.replace("/salons", { scroll: false });
+                            setFilters({ latitude: "", longitude: "" });
                           }
                         }
                       }}
@@ -309,19 +264,48 @@ function SalonsContent() {
 
       {/* Main Content Area */}
       <section className="container mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-12 space-y-4 sm:space-y-6">
-        {/* Header Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-card p-4 rounded-2xl border border-border shadow-xs">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-            <div className="flex items-center gap-2">
-              <div className="px-4 py-2.5 rounded-xl text-xs font-bold bg-[#D99722] text-white shadow-sm flex items-center gap-2">
-                <Building2 className="w-4 h-4" />
-                <span>Salons ({mappedSalons.length})</span>
-              </div>
-              <div className="flex items-center gap-1.5">
+        {/* Filters */}
+        <div className="bg-card p-4 sm:p-5 rounded-2xl border border-border shadow-xs space-y-4">
+          <SalonCategoryFilter value={urlCategory} onChange={(id) => setFilters({ category: id })} />
+          <form
+            className="flex items-center gap-2 max-w-xl"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setFilters({ searchTerm: searchText.trim() });
+            }}
+          >
+            <div className="flex-1 flex items-center gap-2 h-10 px-3 rounded-xl bg-accent/40 border border-border/50 focus-within:border-[#D99722]">
+              <Search className="w-4 h-4 text-muted-foreground shrink-0" />
+              <input
+                type="search"
+                aria-label="Search salons by name"
+                placeholder="Salon name"
+                value={searchText}
+                onChange={(event) => setSearchText(event.target.value)}
+                className="w-full bg-transparent text-xs sm:text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+              />
+            </div>
+            <button
+              type="submit"
+              className="h-10 px-4 rounded-xl border border-border bg-card hover:bg-accent text-xs font-bold text-foreground cursor-pointer"
+            >
+              Search
+            </button>
+          </form>
+
+          <div className="flex flex-wrap items-center gap-2 pt-4 border-t border-border/60">
+            <p className="text-xs text-muted-foreground mr-1">
+              <span className="font-bold text-foreground">{total}</span> {total === 1 ? "salon" : "salons"}
+              {isFetching && <span className="text-[#D99722] font-semibold animate-pulse"> · Updating...</span>}
+            </p>
+            {hasLocation && (
+              <>
+                <span className="text-xs text-muted-foreground">within</span>
                 {["3", "5", "10"].map((miles) => (
                   <button
                     key={miles}
                     type="button"
+                    aria-pressed={distanceMiles === miles}
                     onClick={() => setDistanceMiles(miles)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                       distanceMiles === miles
@@ -332,155 +316,55 @@ function SalonsContent() {
                     {miles} mi
                   </button>
                 ))}
-              </div>
-              {isFetching && (
-                <span className="text-[11px] text-[#D99722] font-semibold animate-pulse">Updating...</span>
-              )}
-            </div>
-
-            {activeLat && activeLng && (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="bg-[#D99722]/10 text-[#D99722] border border-[#D99722]/20 text-[11px] font-semibold px-2.5 py-0.5 rounded-full flex items-center gap-1">
-                  Location: {locationAddress || `${activeLat}, ${activeLng}`}
-                  <button
-                    type="button"
-                    onClick={clearSearch}
-                    className="hover:text-foreground ml-1 cursor-pointer"
-                    title="Clear location filter"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
+                <span className="text-xs text-muted-foreground">
+                  of {locationAddress || `${activeLat}, ${activeLng}`}
                 </span>
-                <button
-                  type="button"
-                  onClick={clearSearch}
-                  className="text-[11px] font-bold text-red-500 hover:underline flex items-center gap-0.5 ml-1 cursor-pointer"
-                >
-                  <X className="w-3 h-3" />
-                  Reset Filters
-                </button>
-              </div>
+              </>
+            )}
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="text-xs font-bold text-red-500 hover:underline flex items-center gap-1 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" /> Reset filters
+              </button>
             )}
           </div>
         </div>
 
-        {/* SALONS LIST VIEW */}
-        <div className="space-y-4">
-          {isSalonsLoading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
-              {[1, 2, 3, 4].map((n) => (
-                <div key={n} className="bg-card rounded-2xl h-80 border border-border animate-pulse" />
-              ))}
-            </div>
-          ) : filteredSalons.length === 0 ? (
-            <div className="bg-card rounded-2xl p-8 sm:p-12 text-center border border-border space-y-3">
-              <Building2 className="w-10 h-10 text-muted-foreground mx-auto" />
-              <h4 className="text-base font-bold text-foreground">No Salons Found</h4>
-              <p className="text-xs text-muted-foreground max-w-md mx-auto">
-                No active salons were found matching your query. Try clearing your search parameters.
-              </p>
-              {urlLatitude && urlLongitude && (
-                <button
-                  type="button"
-                  onClick={clearSearch}
-                  className="px-5 py-2 rounded-xl bg-[#D99722] hover:bg-[#C2841B] text-white text-xs font-bold transition-all cursor-pointer inline-flex items-center gap-1.5"
-                >
-                  <span>Clear All Filters</span>
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
-              {filteredSalons?.reverse()?.map((salon: any) => (
-                <div
-                  key={salon.id}
-                  className="bg-card rounded-2xl overflow-hidden border border-border/70 shadow-xs hover:shadow-xl transition-all duration-300 group flex flex-col justify-between text-card-foreground hover:-translate-y-1"
-                >
-                  {/* Salon Cover Header */}
-                  <div className="relative h-44 sm:h-48 overflow-hidden bg-muted">
-                    <Link href={`/salons/${salon.id}`} className="block w-full h-full relative">
-                      <ChairImage
-                        src={salon.coverImg}
-                        alt={salon.name}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                        size="lg"
-                        iconType="scissors"
-                        label="Salon"
-                        showLabel
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-black/30 pointer-events-none" />
-                    </Link>
-
-                    {/* Top Badges */}
-                    <div className="absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none z-10">
-                      <span className="bg-black/60 backdrop-blur-md text-white border border-white/20 text-[10px] font-bold px-2.5 py-1 rounded-full shadow-xs flex items-center gap-1">
-                        <Building2 className="w-3 h-3 text-[#D99722]" />
-                        <span>{salon.salonType}</span>
-                      </span>
-
-                      <span className="bg-[#D99722] text-white text-[10px] font-bold px-2.5 py-1 rounded-full shadow-xs">
-                        {salon.badge}
-                      </span>
-                    </div>
-
-                  </div>
-
-                  {/* Card Content Body */}
-                  <div className="p-4 space-y-3.5 flex-1 flex flex-col justify-between">
-                    <div className="space-y-3">
-                      {/* Salon Logo + Info Column (Name -> Location -> Rating) */}
-                      <div className="flex items-start gap-3">
-                        <Link href={`/salons/${salon.id}`} className="shrink-0 block mt-0.5">
-                          <div className="w-12 h-12 rounded-xl border-2 border-[#D99722]/60 overflow-hidden bg-muted shadow-sm">
-                            <ChairImage
-                              src={salon.logoImg}
-                              alt={salon.name}
-                              className="w-full h-full object-cover"
-                              size="sm"
-                              iconType="scissors"
-                            />
-                          </div>
-                        </Link>
-
-                        <div className="flex-1 min-w-0 space-y-1">
-                          {/* 1. Name */}
-                          <Link
-                            href={`/salons/${salon.id}`}
-                            className="text-sm sm:text-base font-bold text-foreground hover:text-[#D99722] transition-colors block truncate"
-                          >
-                            {salon.name}
-                          </Link>
-                          {/* 2. Location */}
-                          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                            <MapPin className="w-3.5 h-3.5 text-[#D99722] shrink-0" />
-                            <span className="truncate">{salon.location}</span>
-                          </div>
-
-                          {/* 3. Rating (after location) */}
-                          <div className="flex items-center gap-1 text-xs pt-0.5">
-                            <Star className="w-3.5 h-3.5 fill-[#D99722] text-[#D99722] shrink-0" />
-                            <span className="font-bold text-foreground">{salon.rating}</span>
-                            <span className="text-muted-foreground text-[11px]">({salon.reviews})</span>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Action Button */}
-                    <div className="pt-3 border-t border-border/50">
-                      <Link
-                        href={`/salons/${salon.id}`}
-                        className="w-full text-center py-2.5 bg-[#D99722] hover:bg-[#C2841B] text-white text-xs font-bold rounded-xl shadow-xs transition-transform active:scale-95 block"
-                      >
-                        Explore Salon & Book
-                      </Link>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        {isSalonsLoading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} className="bg-card rounded-2xl h-80 border border-border animate-pulse" />
+            ))}
+          </div>
+        ) : salons.length === 0 ? (
+          <div className="bg-card rounded-2xl p-8 sm:p-12 text-center border border-border space-y-3">
+            <Building2 className="w-10 h-10 text-muted-foreground mx-auto" />
+            <h4 className="text-base font-bold text-foreground">
+              {isError ? "Salons could not be loaded" : "No salons found"}
+            </h4>
+            <p className="text-xs text-muted-foreground max-w-md mx-auto">
+              {isError
+                ? "Please try again in a moment."
+                : hasFilters
+                  ? "Try another salon type, name or location."
+                  : "No salon is listed yet."}
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
+            {salons.map((salon) => (
+              <SalonCard key={salon._id} salon={salon} />
+            ))}
+          </div>
+        )}
+        <Pager
+          page={page}
+          totalPages={salonsRes?.pagination?.totalPage || 1}
+          onChange={(next) => setFilters({ page: next })}
+        />
 
         <BottomCtaBanner
           icon={Building2}

@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import { toast } from "sonner";
+import CustomSelect from "@/components/ui/CustomSelect";
 
 import {
   Building2,
@@ -37,8 +38,9 @@ import {
 import { useGetMySalonQuery, useUpdateSalonMutation } from "@/features/salon/salonApi";
 import { useUploadMutation } from "@/features/upload/uploadApi";
 import { useGetAllCategoryQuery } from "@/features/category/category";
+import CategoryPicker, { toIdList } from "@/components/shared/CategoryPicker";
 import { PhoneInput } from "@/components/ui/phone-input";
-import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
+import { getErrorMessage } from "@/utils/getErrorMessage";
 
 const GoogleMapPicker = dynamic(() => import("@/components/shared/GoogleMapPicker"), {
   ssr: false,
@@ -50,33 +52,30 @@ const GoogleMapPicker = dynamic(() => import("@/components/shared/GoogleMapPicke
   ),
 });
 
-const FALLBACK_SALON_PHOTOS = [
-  "https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=1200&q=80",
-  "https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=800&q=80",
-  "https://images.unsplash.com/photo-1562322140-8baeececf3df?auto=format&fit=crop&w=800&q=80",
-  "https://images.unsplash.com/photo-1521590832167-7bcbfaa6381f?auto=format&fit=crop&w=800&q=80",
-];
+const isWebUrl = (value: string) => {
+  try {
+    return /^https?:$/.test(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+};
 
 function ShowcasePhotoItem({
   src,
   alt,
-  fallback,
   isCover,
   badgeText,
   onClick,
 }: {
   src: string;
   alt: string;
-  fallback: string;
   isCover?: boolean;
   badgeText?: string;
   onClick?: () => void;
 }) {
-  const [imgUrl, setImgUrl] = useState(src);
   const [hasError, setHasError] = useState(false);
 
   useEffect(() => {
-    setImgUrl(src);
     setHasError(false);
   }, [src]);
 
@@ -87,19 +86,20 @@ function ShowcasePhotoItem({
         onClick ? "cursor-pointer" : ""
       }`}
     >
-      <Image
-        src={hasError ? fallback : imgUrl}
-        alt={alt}
-        fill
-        unoptimized
-        onError={() => {
-          if (!hasError) {
-            setHasError(true);
-            setImgUrl(fallback);
-          }
-        }}
-        className="object-cover group-hover:scale-105 transition-transform duration-300"
-      />
+      {hasError ? (
+        <div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
+          <ImageIcon className="w-6 h-6" />
+        </div>
+      ) : (
+        <Image
+          src={src}
+          alt={alt}
+          fill
+          unoptimized
+          onError={() => setHasError(true)}
+          className="object-cover group-hover:scale-105 transition-transform duration-300"
+        />
+      )}
       <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-3 pointer-events-none">
         <span className="text-white text-[11px] font-medium drop-shadow-sm truncate">
           {alt}
@@ -128,7 +128,7 @@ export default function BusinessProfileView() {
 
   // RTK Query Hooks
   const { data: salonResponse, isLoading: isSalonLoading } = useGetMySalonQuery(undefined);
-  const { data: categoryResponse, isLoading: isCategoriesLoading } = useGetAllCategoryQuery({});
+  const { data: categoryResponse } = useGetAllCategoryQuery({ entityType: "salon", limit: 200 });
   const [updateSalon, { isLoading: isUpdating }] = useUpdateSalonMutation();
   const [uploadMedia, { isLoading: isUploading }] = useUploadMutation();
 
@@ -172,7 +172,9 @@ export default function BusinessProfileView() {
   // Business Form State
   const [formData, setFormData] = useState({
     name: "",
-    businessType: "Hair & Beauty Salon",
+    categories: [] as string[],
+    subCategories: [] as string[],
+    ownerProvidesServices: true,
     description: "",
     logo: "",
     photos: [] as string[],
@@ -180,6 +182,8 @@ export default function BusinessProfileView() {
     phone: "",
     website: "",
     instagram: "",
+    facebook: "",
+    tiktok: "",
     bufferMinutes: 0,
     dateOverrides: [] as Array<{
       date: string;
@@ -208,29 +212,27 @@ export default function BusinessProfileView() {
     },
     location: {
       type: "Point",
-      coordinates: [90.4194, 23.7612],
+      coordinates: [0, 0], // 0,0 means "not set yet"
     },
   });
 
   // Populate form data when salonData is fetched
   useEffect(() => {
     if (salonData) {
-      const initialBusinessType =
-        (typeof salonData.category === "object" ? salonData.category?.name : null) ||
-        salonData.category ||
-        salonData.businessType ||
-        "Hair & Beauty Salon";
-
       setFormData({
         name: salonData.name || "",
-        businessType: initialBusinessType,
+        categories: toIdList(salonData.categories, salonData.category),
+        subCategories: toIdList(salonData.subCategories, salonData.subCategory),
+        ownerProvidesServices: salonData.ownerProvidesServices !== false,
         description: salonData.description || "",
         logo: salonData.logo || "",
         photos: Array.isArray(salonData.photos) ? salonData.photos : [],
         email: salonData.email || "",
         phone: salonData.phone || "",
         website: salonData.website || "",
-        instagram: salonData.instagram || "",
+        instagram: salonData.socialLinks?.instagram || salonData.instagram || "",
+        facebook: salonData.socialLinks?.facebook || "",
+        tiktok: salonData.socialLinks?.tiktok || "",
         bufferMinutes: Number(salonData.bufferMinutes) || 0,
         dateOverrides: Array.isArray(salonData.dateOverrides) ? salonData.dateOverrides : [],
         breaks: Array.isArray(salonData.breaks) ? salonData.breaks : [],
@@ -257,46 +259,14 @@ export default function BusinessProfileView() {
           type: "Point",
           coordinates: Array.isArray(salonData.location?.coordinates)
             ? [salonData.location.coordinates[0], salonData.location.coordinates[1]]
-            : [90.4194, 23.7612],
+            : [0, 0],
         },
       });
     }
   }, [salonData]);
 
-  // When categories load, if current businessType is an _id, resolve to category name
-  useEffect(() => {
-    if (formData.businessType && categoriesList.length > 0) {
-      const matchedById = categoriesList.find((c: any) => c._id === formData.businessType);
-      if (matchedById?.name) {
-        setFormData((prev) => ({ ...prev, businessType: matchedById.name }));
-      }
-    }
-  }, [categoriesList, formData.businessType]);
-
-  // Prepared category options for Combobox
-  const categoryOptions: ComboboxOption[] = categoriesList.map((cat: any) => ({
-    value: cat.name || cat._id,
-    label: cat.name || "Category",
-    description: cat.totalServices !== undefined ? `${cat.totalServices} service(s) available` : undefined,
-  }));
-
-  const displayCategoryOptions = [...categoryOptions];
-  if (
-    formData.businessType &&
-    !displayCategoryOptions.some((opt) => opt.value === formData.businessType)
-  ) {
-    displayCategoryOptions.unshift({
-      value: formData.businessType,
-      label: formData.businessType,
-    });
-  }
-
   const activeCategoryName =
-    categoriesList.find(
-      (c: any) => c._id === formData.businessType || c.name === formData.businessType
-    )?.name ||
-    formData.businessType ||
-    "Hair & Beauty Salon";
+    categoriesList.find((c: any) => c._id === formData.categories[0])?.name || salonData?.businessType || "";
 
   // Single Logo Upload
   const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -418,56 +388,65 @@ export default function BusinessProfileView() {
       return;
     }
 
+    const address = {
+      line1: formData.address.line1.trim(),
+      line2: formData.address.line2.trim(),
+      city: formData.address.city.trim(),
+      state: formData.address.state.trim(),
+      postalCode: formData.address.postalCode.trim(),
+      country: formData.address.country.trim(),
+    };
+    const isAddressComplete =
+      Boolean(address.line1 && address.city && address.state && address.postalCode && address.country) &&
+      formData.location.coordinates.some((value) => value !== 0);
+    const website = formData.website.trim();
+
+    const problem =
+      sectionName === "Location Details" && !isAddressComplete
+        ? "Select your address on the map and fill in city, state, postal code and country"
+        : !formData.name.trim()
+          ? "Salon name is required"
+          : !formData.email.trim()
+            ? "Contact email is required"
+            : !formData.phone.trim()
+              ? "Phone number is required"
+              : website && !isWebUrl(website)
+                ? "Enter the full website link starting with https://"
+                : "";
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
+
     try {
-      const extractedCity = formData.address.city.trim() || formData.address.line1.split(",")[0] || "Dhaka";
-      const extractedState = formData.address.state.trim() || "Dhaka Division";
-      const extractedPostalCode = formData.address.postalCode.trim() || "1219";
-      const extractedCountry = formData.address.country.trim() || "Bangladesh";
-
-      const matchedCat = categoriesList.find(
-        (c: any) => c.name === formData.businessType || c._id === formData.businessType
-      );
-
-      const payload: any = {
-        name: formData.name.trim() || "Luxe Glow Studio & Spa",
-        businessType: matchedCat?.name || formData.businessType || "Hair & Beauty Salon",
-        description: formData.description.trim() || "Full-service boutique salon specializing in modern hair styling and beauty treatments.",
-        logo: formData.logo || formData.photos[0] || "https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=800&q=80",
-        photos: formData.photos.length > 0 ? formData.photos : ["https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=800&q=80"],
-        email: formData.email.trim() || "contact@luxeglow.com",
-        phone: formData.phone.trim() || "+1-555-019-2834",
-        website: formData.website.trim() || "https://www.luxeglow.com",
-        instagram: formData.instagram.trim() || "@luxeglowstudio",
+      const payload = {
+        name: formData.name.trim(),
+        ...(activeCategoryName ? { businessType: activeCategoryName } : {}),
+        categories: formData.categories,
+        subCategories: formData.subCategories,
+        ownerProvidesServices: formData.ownerProvidesServices,
+        description: formData.description.trim(),
+        logo: formData.logo,
+        photos: formData.photos,
+        email: formData.email.trim(),
+        phone: formData.phone.trim(),
+        website,
+        socialLinks: {
+          instagram: formData.instagram.trim(),
+          facebook: formData.facebook.trim(),
+          tiktok: formData.tiktok.trim(),
+        },
         bufferMinutes: Math.max(0, Number(formData.bufferMinutes) || 0),
         dateOverrides: formData.dateOverrides,
         breaks: formData.breaks,
         availability: formData.availability,
-        address: {
-          line1: formData.address.line1.trim() || "Dhaka, Bangladesh",
-          line2: formData.address.line2.trim() || "",
-          city: extractedCity,
-          state: extractedState,
-          postalCode: extractedPostalCode,
-          country: extractedCountry,
-        },
-        location: {
-          type: "Point",
-          coordinates: [
-            Number(formData.location.coordinates[0]) || 90.4194,
-            Number(formData.location.coordinates[1]) || 23.7612,
-          ],
-        },
+        ...(isAddressComplete ? { address, location: formData.location } : {}),
       };
-
-      if (matchedCat?._id) {
-        payload.category = matchedCat._id;
-      }
 
       const res = await updateSalon({ salonId: salonData._id, data: payload }).unwrap();
       toast.success(res?.message || `${sectionName} updated successfully!`);
     } catch (err: any) {
-      console.error("Failed to update salon:", err);
-      toast.error(err?.data?.message || err?.message || `Failed to update ${sectionName}.`);
+      toast.error(getErrorMessage(err, `Failed to update ${sectionName}.`));
     }
   };
 
@@ -493,7 +472,22 @@ export default function BusinessProfileView() {
     );
   }
 
-  const defaultBannerPhoto = formData.photos[0] || "https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=1600&q=80";
+  if (!salonData?._id) {
+    return (
+      <div className="bg-card border border-border rounded-2xl p-10 text-center space-y-3">
+        <Building2 className="w-10 h-10 text-muted-foreground mx-auto" />
+        <h1 className="font-bold text-lg text-foreground">Your salon is not set up yet</h1>
+        <p className="text-xs text-muted-foreground">Add your salon details to manage its profile here.</p>
+        <Link
+          href="/onboarding/business/saloninfo"
+          className="inline-flex px-5 py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-semibold"
+        >
+          Set up my salon
+        </Link>
+      </div>
+    );
+  }
+
   const daysOfWeek = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const currentDayName = daysOfWeek[new Date().getDay()];
   const availableDaysCount = formData.availability.filter((d) => d.isAvailable).length;
@@ -557,14 +551,16 @@ export default function BusinessProfileView() {
           <div className="relative bg-card border border-border rounded-3xl overflow-hidden shadow-md">
             {/* Banner Image */}
             <div className="relative h-56 sm:h-72 w-full bg-accent/40">
-              <Image
-                src={formData.photos[0] || defaultBannerPhoto}
-                alt={formData.name || "Salon Cover"}
-                fill
-                priority
-                unoptimized
-                className="object-cover"
-              />
+              {formData.photos[0] && (
+                <Image
+                  src={formData.photos[0]}
+                  alt={formData.name}
+                  fill
+                  priority
+                  unoptimized
+                  className="object-cover"
+                />
+              )}
               <div className="absolute inset-0 bg-gradient-to-t from-background via-background/60 to-black/30" />
             </div>
 
@@ -586,12 +582,6 @@ export default function BusinessProfileView() {
                       {formData.name?.charAt(0) || "S"}
                     </div>
                   )}
-                  <div
-                    className="absolute bottom-1 right-1 bg-primary text-primary-foreground p-1 rounded-full shadow-md"
-                    title="Verified Business"
-                  >
-                    <BadgeCheck className="w-3.5 h-3.5" />
-                  </div>
                 </div>
 
                 {/* Salon Name, Rating, Category, Description */}
@@ -600,9 +590,11 @@ export default function BusinessProfileView() {
                     <h2 className="text-2xl sm:text-3xl font-bold text-foreground">
                       {formData.name || "Salon Business"}
                     </h2>
-                    <span className="bg-primary/15 text-primary text-xs font-bold px-3 py-1 rounded-full border border-primary/20">
-                      {activeCategoryName}
-                    </span>
+                    {activeCategoryName && (
+                      <span className="bg-primary/15 text-primary text-xs font-bold px-3 py-1 rounded-full border border-primary/20">
+                        {activeCategoryName}
+                      </span>
+                    )}
                   </div>
 
                   {/* Integrated Rating Strip (Directly in Profile Header) */}
@@ -635,7 +627,7 @@ export default function BusinessProfileView() {
                     <span className="text-muted-foreground flex items-center gap-1">
                       <MapPin className="w-3.5 h-3.5 text-primary" />
                       <span>
-                        {formData.address.city || "Pabna"}, {formData.address.country || "Bangladesh"}
+                        {[formData.address.city, formData.address.country].filter(Boolean).join(", ") || "Location not set"}
                       </span>
                     </span>
 
@@ -823,7 +815,7 @@ export default function BusinessProfileView() {
                           formData.address.country,
                         ]
                           .filter(Boolean)
-                          .join(", ") || "City & Postal Code"}
+                          .join(", ")}
                       </p>
 
                       {/* Coordinates & Google Maps CTA */}
@@ -941,7 +933,6 @@ export default function BusinessProfileView() {
                       <ShowcasePhotoItem
                         src={formData.photos[0]}
                         alt="Featured Cover Photo"
-                        fallback={FALLBACK_SALON_PHOTOS[0]}
                         isCover
                         onClick={() => setActiveTab("photos")}
                       />
@@ -954,14 +945,12 @@ export default function BusinessProfileView() {
                       <ShowcasePhotoItem
                         src={formData.photos[0]}
                         alt="Featured Cover Photo"
-                        fallback={FALLBACK_SALON_PHOTOS[0]}
                         isCover
                         onClick={() => setActiveTab("photos")}
                       />
                       <ShowcasePhotoItem
                         src={formData.photos[1]}
                         alt="Salon Photo 2"
-                        fallback={FALLBACK_SALON_PHOTOS[1]}
                         onClick={() => setActiveTab("photos")}
                       />
                     </div>
@@ -974,7 +963,6 @@ export default function BusinessProfileView() {
                         <ShowcasePhotoItem
                           src={formData.photos[0]}
                           alt="Featured Cover Photo"
-                          fallback={FALLBACK_SALON_PHOTOS[0]}
                           isCover
                           onClick={() => setActiveTab("photos")}
                         />
@@ -984,7 +972,6 @@ export default function BusinessProfileView() {
                           <ShowcasePhotoItem
                             src={formData.photos[1]}
                             alt="Salon Photo 2"
-                            fallback={FALLBACK_SALON_PHOTOS[1]}
                             onClick={() => setActiveTab("photos")}
                           />
                         </div>
@@ -992,7 +979,6 @@ export default function BusinessProfileView() {
                           <ShowcasePhotoItem
                             src={formData.photos[2]}
                             alt="Salon Photo 3"
-                            fallback={FALLBACK_SALON_PHOTOS[2]}
                             onClick={() => setActiveTab("photos")}
                           />
                         </div>
@@ -1007,7 +993,6 @@ export default function BusinessProfileView() {
                         <ShowcasePhotoItem
                           src={formData.photos[0]}
                           alt="Featured Cover Photo"
-                          fallback={FALLBACK_SALON_PHOTOS[0]}
                           isCover
                           onClick={() => setActiveTab("photos")}
                         />
@@ -1018,7 +1003,6 @@ export default function BusinessProfileView() {
                             <ShowcasePhotoItem
                               src={url}
                               alt={`Salon Photo ${i + 2}`}
-                              fallback={FALLBACK_SALON_PHOTOS[(i + 1) % FALLBACK_SALON_PHOTOS.length]}
                               onClick={() => setActiveTab("photos")}
                             />
                           </div>
@@ -1034,7 +1018,6 @@ export default function BusinessProfileView() {
                         <ShowcasePhotoItem
                           src={formData.photos[0]}
                           alt="Featured Cover Photo"
-                          fallback={FALLBACK_SALON_PHOTOS[0]}
                           isCover
                           onClick={() => setActiveTab("photos")}
                         />
@@ -1048,7 +1031,6 @@ export default function BusinessProfileView() {
                               <ShowcasePhotoItem
                                 src={url}
                                 alt={`Salon Photo ${i + 2}`}
-                                fallback={FALLBACK_SALON_PHOTOS[(i + 1) % FALLBACK_SALON_PHOTOS.length]}
                                 badgeText={isLastSlot ? `+${remainingCount} More` : undefined}
                                 onClick={() => setActiveTab("photos")}
                               />
@@ -1105,31 +1087,44 @@ export default function BusinessProfileView() {
                 type="text"
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                placeholder="e.g. Luxe Glow Studio & Spa"
+                placeholder="Your salon name"
                 className="w-full bg-accent/50 border border-border rounded-xl px-4 py-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
               />
             </div>
 
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-foreground block">Business Category</label>
-                {isCategoriesLoading && (
-                  <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                    <Loader2 className="w-3 h-3 animate-spin text-primary" />
-                    <span>Loading categories...</span>
-                  </span>
-                )}
-              </div>
-              <Combobox
-                options={displayCategoryOptions}
-                value={formData.businessType}
-                onChange={(val) => setFormData({ ...formData, businessType: val })}
-                placeholder={isCategoriesLoading ? "Loading categories..." : "Select business category..."}
-                searchable
-                searchPlaceholder="Search category..."
-                triggerClassName="w-full bg-accent/50 border border-border rounded-xl px-4 py-2.5 text-sm text-foreground outline-none hover:border-primary/50 focus:ring-2 focus:ring-primary/20 focus:border-primary shadow-2xs h-12"
-                labelClassName="font-normal text-sm text-foreground"
-                align="start"
+              <CategoryPicker
+                entityType="salon"
+                label="Business categories"
+                value={formData.categories}
+                onChange={(categories) => setFormData((prev) => ({ ...prev, categories }))}
+                subValue={formData.subCategories}
+                onSubChange={(subCategories) => setFormData((prev) => ({ ...prev, subCategories }))}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-foreground block">
+                Salon Owner Mode
+              </label>
+              <CustomSelect
+                value={formData.ownerProvidesServices ? "owner_pro" : "management_only"}
+                onChange={(val) =>
+                  setFormData({
+                    ...formData,
+                    ownerProvidesServices: val !== "management_only",
+                  })
+                }
+                options={[
+                  {
+                    value: "owner_pro",
+                    label: "Salon Owner & Professional (manage + provide services)",
+                  },
+                  {
+                    value: "management_only",
+                    label: "Management Only (staff provide services)",
+                  },
+                ]}
               />
             </div>
 
@@ -1151,7 +1146,7 @@ export default function BusinessProfileView() {
                   type="email"
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  placeholder="contact@luxeglow.com"
+                  placeholder="you@yoursalon.com"
                   className="w-full bg-accent/50 border border-border rounded-xl px-4 py-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                 />
               </div>
@@ -1161,7 +1156,7 @@ export default function BusinessProfileView() {
                 <PhoneInput
                   value={formData.phone}
                   onChange={(val) => setFormData({ ...formData, phone: val || "" })}
-                  placeholder="+1-555-019-2834"
+                  placeholder="Phone number"
                 />
               </div>
             </div>
@@ -1173,7 +1168,7 @@ export default function BusinessProfileView() {
                   type="url"
                   value={formData.website}
                   onChange={(e) => setFormData({ ...formData, website: e.target.value })}
-                  placeholder="https://www.luxeglow.com"
+                  placeholder="https://"
                   className="w-full bg-accent/50 border border-border rounded-xl px-4 py-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                 />
               </div>
@@ -1184,10 +1179,25 @@ export default function BusinessProfileView() {
                   type="text"
                   value={formData.instagram}
                   onChange={(e) => setFormData({ ...formData, instagram: e.target.value })}
-                  placeholder="@luxeglowstudio"
+                  placeholder="@handle or profile link"
                   className="w-full bg-accent/50 border border-border rounded-xl px-4 py-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                 />
               </div>
+              {(["facebook", "tiktok"] as const).map((key) => (
+                <div key={key} className="space-y-1.5">
+                  <label htmlFor={`salon-${key}`} className="text-xs font-semibold text-foreground block">
+                    {key === "facebook" ? "Facebook" : "TikTok"}
+                  </label>
+                  <input
+                    id={`salon-${key}`}
+                    type="text"
+                    value={formData[key]}
+                    onChange={(e) => setFormData({ ...formData, [key]: e.target.value })}
+                    placeholder="@handle or profile link"
+                    className="w-full bg-accent/50 border border-border rounded-xl px-4 py-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                  />
+                </div>
+              ))}
             </div>
           </div>
 
@@ -1355,23 +1365,17 @@ export default function BusinessProfileView() {
                 key={idx}
                 className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-center p-3 rounded-xl border border-border bg-accent/20"
               >
-                <select
+                <CustomSelect
                   value={brk.day}
-                  onChange={(e) => {
+                  onChange={(val) => {
                     const next = [...formData.breaks];
-                    next[idx] = { ...next[idx], day: e.target.value };
+                    next[idx] = { ...next[idx], day: val };
                     setFormData({ ...formData, breaks: next });
                   }}
-                  className="bg-background border border-border rounded-lg px-2 py-1.5 text-xs"
-                >
-                  {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map(
-                    (d) => (
-                      <option key={d} value={d}>
-                        {d}
-                      </option>
-                    ),
+                  options={["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map(
+                    (d) => ({ value: d, label: d }),
                   )}
-                </select>
+                />
                 <input
                   type="time"
                   value={brk.startTime}
@@ -1443,6 +1447,9 @@ export default function BusinessProfileView() {
             lat={formData.location.coordinates[1]}
             lng={formData.location.coordinates[0]}
             addressLine1={formData.address.line1}
+            onAddressLine1Change={(val) =>
+              setFormData((prev) => ({ ...prev, address: { ...prev.address, line1: val } }))
+            }
             addressLine2={formData.address.line2}
             onAddressLine2Change={(val) =>
               setFormData({
@@ -1452,6 +1459,32 @@ export default function BusinessProfileView() {
             }
             onLocationSelect={handleLocationSelect}
           />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {(
+              [
+                ["city", "City"],
+                ["state", "State / Region"],
+                ["postalCode", "Postal code"],
+                ["country", "Country"],
+              ] as const
+            ).map(([key, label]) => (
+              <div key={key} className="space-y-1.5">
+                <label htmlFor={`address-${key}`} className="text-xs font-semibold text-foreground block">
+                  {label}
+                </label>
+                <input
+                  id={`address-${key}`}
+                  type="text"
+                  value={formData.address[key]}
+                  onChange={(e) =>
+                    setFormData({ ...formData, address: { ...formData.address, [key]: e.target.value } })
+                  }
+                  className="w-full bg-accent/50 border border-border rounded-xl px-4 py-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                />
+              </div>
+            ))}
+          </div>
 
           <div className="pt-5 border-t border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <p className="text-xs text-muted-foreground flex items-center gap-1.5">
@@ -1695,23 +1728,17 @@ export default function BusinessProfileView() {
                 key={idx}
                 className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-center p-3 rounded-xl border border-border bg-accent/20"
               >
-                <select
+                <CustomSelect
                   value={brk.day}
-                  onChange={(e) => {
+                  onChange={(val) => {
                     const next = [...formData.breaks];
-                    next[idx] = { ...next[idx], day: e.target.value };
+                    next[idx] = { ...next[idx], day: val };
                     setFormData({ ...formData, breaks: next });
                   }}
-                  className="bg-background border border-border rounded-lg px-2 py-1.5 text-xs"
-                >
-                  {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map(
-                    (d) => (
-                      <option key={d} value={d}>
-                        {d}
-                      </option>
-                    ),
+                  options={["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map(
+                    (d) => ({ value: d, label: d }),
                   )}
-                </select>
+                />
                 <input
                   type="time"
                   value={brk.startTime}
@@ -2006,23 +2033,17 @@ export default function BusinessProfileView() {
                 key={idx}
                 className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-center p-3 rounded-xl border border-border bg-accent/20"
               >
-                <select
+                <CustomSelect
                   value={brk.day}
-                  onChange={(e) => {
+                  onChange={(val) => {
                     const next = [...formData.breaks];
-                    next[idx] = { ...next[idx], day: e.target.value };
+                    next[idx] = { ...next[idx], day: val };
                     setFormData({ ...formData, breaks: next });
                   }}
-                  className="bg-background border border-border rounded-lg px-2 py-1.5 text-xs"
-                >
-                  {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map(
-                    (d) => (
-                      <option key={d} value={d}>
-                        {d}
-                      </option>
-                    ),
+                  options={["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map(
+                    (d) => ({ value: d, label: d }),
                   )}
-                </select>
+                />
                 <input
                   type="time"
                   value={brk.startTime}

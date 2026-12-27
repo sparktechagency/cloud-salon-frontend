@@ -33,19 +33,15 @@ export default function Header({
   const [addAndRemoveWishList, { isLoading: isWishlistLoading }] = useAddAndRemoveWishListMutation();
   const router = useRouter();
 
-  const name = proData?.name || "Rahad Dev";
-  const avatar =
-    proData?.avatar ||
-    "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80";
-  const title = proData?.title || "Master Barber & Grooming Specialist";
-  const experienceYears = proData?.experienceYears
-    ? `${proData.experienceYears} years experience`
-    : "7 years experience";
-  const rating = proData?.rating !== undefined ? proData.rating : 5.0;
+  const name = proData?.name || "Professional";
+  const avatar = proData?.avatar || "";
+  const title = proData?.title || "";
+  const typeLabel = proData?.providerTypeLabel || "";
   const reviewsCount = proData?.reviewsCount || 0;
-  const location = proData?.location || "Springfield, Oregon";
-  const startingPrice = proData?.startingPrice || 35;
-  const isVerified = proData?.isVerified ?? true;
+  const rating = Number(proData?.rating) || 0;
+  const location = proData?.location || "";
+  const startingPrice = Number(proData?.startingPrice) || 0;
+  const isVerified = Boolean(proData?.isVerified);
   const proId = proData?.id || proData?._id;
 
   const handleWishlistToggle = async () => {
@@ -125,20 +121,16 @@ export default function Header({
 
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="bg-[#D99722]/15 text-[#D99722] font-bold text-[10px] px-3 py-1 rounded-full border border-[#D99722]/30 uppercase tracking-widest flex items-center gap-1">
-                      <Sparkles className="w-3 h-3" />
-                      <span>{title}</span>
-                    </span>
+                    {typeLabel && (
+                      <span className="bg-[#D99722]/15 text-[#D99722] font-bold text-[11px] px-3 py-1 rounded-full border border-[#D99722]/30 flex items-center gap-1">
+                        {proData?.isIndependent ? <Sparkles className="w-3 h-3" /> : <Building2 className="w-3 h-3" />}
+                        <span>{typeLabel}</span>
+                      </span>
+                    )}
                     {isVerified && (
                       <span className="bg-emerald-500/15 text-emerald-500 font-bold text-[10px] px-3 py-1 rounded-full border border-emerald-500/30 flex items-center gap-1">
                         <CheckCircle2 className="w-3 h-3" />
                         VERIFIED
-                      </span>
-                    )}
-                    {proData?.isSalonOwner && (
-                      <span className="bg-amber-500/15 text-amber-500 font-bold text-[10px] px-3 py-1 rounded-full border border-amber-500/30 flex items-center gap-1">
-                        <Building2 className="w-3 h-3" />
-                        SALON OWNER
                       </span>
                     )}
                   </div>
@@ -146,22 +138,29 @@ export default function Header({
                   <h1 className="text-2xl sm:text-4xl font-extrabold text-foreground tracking-tight">
                     {name}
                   </h1>
+                  {title && <p className="text-sm text-muted-foreground">{title}</p>}
 
                   <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
                     <div className="flex items-center gap-1">
                       <Star className="w-4 h-4 fill-[#D99722] text-[#D99722]" />
-                      <span className="font-bold text-foreground">{rating}</span>
-                      <span>({reviewsCount} reviews)</span>
+                      {reviewsCount > 0 ? (
+                        <>
+                          <span className="font-bold text-foreground">{rating.toFixed(1)}</span>
+                          <span>({reviewsCount} reviews)</span>
+                        </>
+                      ) : (
+                        <span>No reviews yet</span>
+                      )}
                     </div>
-                    <span>•</span>
-                    <div className="flex items-center gap-1">
-                      <MapPin className="w-4 h-4 text-muted-foreground" />
-                      <span>{location}</span>
-                    </div>
-                    <span>•</span>
-                    <span className="font-semibold text-foreground">
-                      Starting from ${startingPrice}
-                    </span>
+                    {location && (
+                      <div className="flex items-center gap-1">
+                        <MapPin className="w-4 h-4 text-muted-foreground" />
+                        <span>{location}</span>
+                      </div>
+                    )}
+                    {startingPrice > 0 && (
+                      <span className="font-semibold text-foreground">Starting from ${startingPrice}</span>
+                    )}
                   </div>
 
                   {proData?.salonName && (
@@ -171,7 +170,9 @@ export default function Header({
                         className="inline-flex items-center gap-1.5 text-xs text-[#D99722] hover:underline font-bold"
                       >
                         <Building2 className="w-3.5 h-3.5" />
-                        <span>Associated with {proData.salonName}</span>
+                        <span>
+                          {proData.isIndependent ? "Rents space at" : "Works at"} {proData.salonName}
+                        </span>
                       </Link>
                     </div>
                   )}
@@ -219,7 +220,7 @@ export default function Header({
         isOpen={isShareModalOpen}
         onClose={() => setIsShareModalOpen(false)}
         title={name}
-        subtitle={`${title}${proData?.salonName ? ` • ${proData.salonName}` : ""}`}
+        subtitle={[title || typeLabel, proData?.salonName].filter(Boolean).join(" • ")}
         image={avatar}
       />
     </>

@@ -3,14 +3,6 @@ import { baseApi } from '../../utils/apiBaseQuery';
 export const servicesApi = baseApi.injectEndpoints({
     endpoints: (builder) => ({
 
-        getAllServices: builder.query({
-            query: ({ searchTerm, page, category }) => ({
-                url: `/services/all?searchTerm=${searchTerm}&page=${page}&category=${category}`,
-                method: "GET",
-            }),
-            providesTags: ["services"]
-        }),
-
         createServices: builder.mutation({
             query: (data) => ({
                 url: "/services/create",
@@ -49,18 +41,23 @@ export const servicesApi = baseApi.injectEndpoints({
             query: () => ({
                 url: "/services/my-services",
                 method: "GET",
+                // The API pages by 10; the service list and pickers need all of them.
+                params: { limit: 100 },
             }),
             providesTags: ["services"]
         }),
 
         getAllServices: builder.query({
-            query: ({ page = 1, searchTerm = "", categoryId = "", latitude = "", longitude = "" } = {}) => {
-                let url = `/services/all?searchTerm=${encodeURIComponent(searchTerm)}&page=${page}&category=${encodeURIComponent(categoryId)}`;
-                if (latitude) url += `&latitude=${encodeURIComponent(latitude)}`;
-                if (longitude) url += `&longitude=${encodeURIComponent(longitude)}`;
+            query: ({ page = 1, categoryId, ...filters } = {}) => {
+                // filters: searchTerm, category, subCategory, ageGroup, latitude, longitude, limit
+                const params = { page, category: categoryId, ...filters };
+                Object.keys(params).forEach((key) => {
+                    if (params[key] === undefined || params[key] === null || params[key] === '') delete params[key];
+                });
                 return {
-                    url,
+                    url: "/services/all",
                     method: "GET",
+                    params,
                 };
             },
             providesTags: ["services"]

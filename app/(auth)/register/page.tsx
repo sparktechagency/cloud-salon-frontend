@@ -1,52 +1,73 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useForm, Controller } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, Eye, EyeOff, Mail, Lock } from "lucide-react";
+import {
+  ArrowLeft,
+  Building2,
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  LucideIcon,
+  Mail,
+  Scissors,
+  User,
+  UserCheck,
+} from "lucide-react";
 import { Suspense, useState, useEffect } from "react";
+import { AccountType, normalizeAccountType, safeRedirect } from "@/utils/accountHome";
+import { getErrorMessage } from "@/utils/getErrorMessage";
 import { useSignUpMutation } from "@/features/auth/authApi";
 
-const roles = [
+const ACCOUNT_TYPES: {
+  value: AccountType;
+  label: string;
+  description: string;
+  icon: LucideIcon;
+}[] = [
   {
     value: "customer",
     label: "Customer",
+    description: "Book beauty and grooming services for yourself or your family.",
+    icon: User,
   },
   {
-    value: "professional",
-    label: "Professional",
+    value: "independent_professional",
+    label: "Independent Professional",
+    description: "Run your own business: set your prices and hours, rent a workspace when you need one.",
+    icon: Scissors,
   },
   {
-    value: "business",
+    value: "salon_professional",
+    label: "Salon Professional",
+    description: "Work through a salon. You join your salon by accepting its invitation.",
+    icon: UserCheck,
+  },
+  {
+    value: "salon_owner",
     label: "Salon Owner",
+    description: "List your salon and workspaces, manage your team and bookings.",
+    icon: Building2,
   },
 ];
-
-const normalizeRole = (r?: string | null) => {
-  if (!r) return null;
-  const lower = r.toLowerCase();
-  if (lower === "business" || lower === "salon_owner" || lower === "salonowner" || lower === "salon-owner") {
-    return "business";
-  }
-  if (lower === "professional" || lower === "pro") {
-    return "professional";
-  }
-  if (lower === "customer" || lower === "user") {
-    return "customer";
-  }
-  return null;
-};
 
 const registerSchema = z.object({
   firstName: z.string().min(1, "First name is required"),
   lastName: z.string().min(1, "Last name is required"),
-  email: z.string().min(1, "Email is required").email("Please enter a valid email address"),
-  role: z.string().min(1, "Please select a role"),
-  password: z.string().min(1, "Password is required").min(6, "Password must be at least 6 characters"),
+  email: z
+    .string()
+    .min(1, "Email is required")
+    .email("Please enter a valid email address"),
+  accountType: z.enum(["customer", "independent_professional", "salon_professional", "salon_owner"]),
+  password: z
+    .string()
+    .min(1, "Password is required")
+    .min(8, "Password must be at least 8 characters"),
   agreeTerms: z.boolean().refine((val) => val === true, {
     message: "You must agree to the Terms and Conditions",
   }),
@@ -57,12 +78,10 @@ type RegisterFormValues = z.infer<typeof registerSchema>;
 function RegisterFormContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const roleParam = searchParams.get("role");
-  const normalizedInitialRole = normalizeRole(roleParam);
+  // ?type= is the current parameter, ?role= keeps older links working
+  const presetType = normalizeAccountType(searchParams.get("type") || searchParams.get("role"));
+  const redirect = safeRedirect(searchParams.get("redirect") || searchParams.get("callbackUrl"));
 
-  const initialRole = roles.find((r) => r.value === normalizedInitialRole) || roles[0];
-
-  const [selectedRole, setSelectedRole] = useState(initialRole);
   const [showPassword, setShowPassword] = useState(false);
   const [signUp, { isLoading }] = useSignUpMutation();
 
@@ -70,7 +89,7 @@ function RegisterFormContent() {
     register,
     handleSubmit,
     setValue,
-    control,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<RegisterFormValues>({
     resolver: zodResolver(registerSchema),
@@ -78,52 +97,38 @@ function RegisterFormContent() {
       firstName: "",
       lastName: "",
       email: "",
-      role: initialRole.value,
+      accountType: presetType || "customer",
       password: "",
       agreeTerms: false,
     },
   });
 
+  const selectedType = watch("accountType");
+
   useEffect(() => {
-    if (roleParam) {
-      const normalized = normalizeRole(roleParam);
-      const matchedRole = roles.find((r) => r.value === normalized);
-      if (matchedRole) {
-        setSelectedRole(matchedRole);
-        setValue("role", matchedRole.value, { shouldValidate: true });
-      }
-    }
-  }, [roleParam, setValue]);
+    if (presetType) setValue("accountType", presetType);
+  }, [presetType, setValue]);
 
   const onSubmit = async (data: RegisterFormValues) => {
     try {
-      if (typeof window !== "undefined") {
-        sessionStorage.setItem("pending_registration_role", data.role);
-        localStorage.setItem("pending_registration_role", data.role);
-      }
-      const payload = {
-        firstName: data.firstName,
-        lastName: data.lastName,
-        role: data.role,
-        email: data.email,
+      const res = await signUp({
+        firstName: data.firstName.trim(),
+        lastName: data.lastName.trim(),
+        email: data.email.trim(),
         password: data.password,
-      };
-      let res;
-      try {
-        res = await signUp(payload).unwrap();
-      } catch (apiErr: any) {
-        // Fallback if backend validator specifically rejects 'business' as an unregistered enum value
-        if (data.role === "business") {
-          res = await signUp({ ...payload, role: "professional" }).unwrap();
-        } else {
-          throw apiErr;
-        }
-      }
-      toast.success(res?.message || "Account created successfully. Please verify your email.");
-      router.push(`/verify-email?email=${encodeURIComponent(data.email)}&role=${encodeURIComponent(data.role)}`);
+        accountType: data.accountType,
+      }).unwrap();
+      toast.success(
+        res?.message ||
+          "Account created successfully. Please verify your email.",
+      );
+      const params = new URLSearchParams({ email: data.email.trim(), type: data.accountType });
+      if (redirect) params.set("redirect", redirect);
+      router.push(`/verify-email?${params.toString()}`);
     } catch (err: unknown) {
-      const error = err as { data?: { message?: string } };
-      toast.error(error?.data?.message || "Failed to create account. Please try again.");
+      toast.error(
+        getErrorMessage(err as any, "Failed to create account. Please try again."),
+      );
     }
   };
 
@@ -159,59 +164,61 @@ function RegisterFormContent() {
             Create your account
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground">
-            Join The Cloud Salon to book appointments or elevate your beauty career.
+            Join The Cloud Salon to book appointments or elevate your beauty
+            career.
           </p>
         </div>
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-        {/* Role Selection (Radio Buttons) */}
+        {/* Account type */}
         <div className="space-y-1.5 text-left">
-          <label className="text-xs font-bold text-foreground block">
+          <span id="account-type-label" className="text-xs font-bold text-foreground block">
             I am joining as
-          </label>
-          <input type="hidden" {...register("role")} value={selectedRole.value} />
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-2.5" role="radiogroup" aria-label="Select role">
-            {roles.map((role) => {
-              const isSelected = selectedRole.value === role.value;
+          </span>
+          <div
+            className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5"
+            role="radiogroup"
+            aria-labelledby="account-type-label"
+          >
+            {ACCOUNT_TYPES.map((type) => {
+              const isSelected = selectedType === type.value;
+              const Icon = type.icon;
               return (
                 <button
-                  key={role.value}
+                  key={type.value}
                   type="button"
                   role="radio"
                   aria-checked={isSelected}
-                  onClick={() => {
-                    setSelectedRole(role);
-                    setValue("role", role.value, { shouldValidate: true });
-                  }}
-                  className={`group relative h-11 px-2.5 sm:px-3 rounded-xl border flex items-center gap-2 cursor-pointer select-none transition-colors duration-150 ${
+                  onClick={() => setValue("accountType", type.value, { shouldValidate: true })}
+                  className={`p-3 rounded-xl border flex items-start gap-2.5 text-left cursor-pointer select-none transition-colors duration-150 ${
                     isSelected
                       ? "border-[#D99722] bg-[#D99722]/10 text-foreground"
                       : "border-border bg-card hover:bg-accent/50 text-foreground"
                   }`}
                 >
-                  {/* Left radio button circle */}
-                  <div
-                    className={`w-4 h-4 rounded-full border-2 flex items-center justify-center transition-colors duration-150 shrink-0 ${
-                      isSelected
-                        ? "border-[#D99722] bg-[#D99722]"
-                        : "border-muted-foreground/40 bg-transparent group-hover:border-muted-foreground"
-                    }`}
-                  >
-                    {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                  </div>
-
-                  <span className="font-semibold text-xs sm:text-sm whitespace-nowrap">
-                    {role.label}
+                  <Icon
+                    className={`w-4 h-4 mt-0.5 shrink-0 ${isSelected ? "text-[#D99722]" : "text-muted-foreground"}`}
+                  />
+                  <span className="space-y-0.5">
+                    <span className="block font-semibold text-xs sm:text-sm">{type.label}</span>
+                    <span className="block text-[11px] leading-snug text-muted-foreground">
+                      {type.description}
+                    </span>
                   </span>
                 </button>
               );
             })}
           </div>
-          {errors.role && (
+          {selectedType === "salon_professional" && (
+            <p className="text-[11px] text-muted-foreground leading-relaxed">
+              Use the email address your salon will invite. If you already received an invitation
+              link, open that link instead.
+            </p>
+          )}
+          {errors.accountType && (
             <p className="text-destructive text-[11px] font-medium mt-1">
-              {errors.role.message}
+              {errors.accountType.message}
             </p>
           )}
         </div>
@@ -219,7 +226,9 @@ function RegisterFormContent() {
         {/* First & Last Name */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="space-y-1.5 text-left">
-            <label className="text-xs font-bold text-foreground block">First name</label>
+            <label className="text-xs font-bold text-foreground block">
+              First name
+            </label>
             <input
               type="text"
               placeholder="First name"
@@ -238,7 +247,9 @@ function RegisterFormContent() {
           </div>
 
           <div className="space-y-1.5 text-left">
-            <label className="text-xs font-bold text-foreground block">Last name</label>
+            <label className="text-xs font-bold text-foreground block">
+              Last name
+            </label>
             <input
               type="text"
               placeholder="Last name"
@@ -259,7 +270,9 @@ function RegisterFormContent() {
 
         {/* Email Field */}
         <div className="space-y-1.5 text-left">
-          <label className="text-xs font-bold text-foreground block">Email address</label>
+          <label className="text-xs font-bold text-foreground block">
+            Email address
+          </label>
           <div className="relative">
             <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none">
               <Mail className="w-4 h-4" />
@@ -284,14 +297,16 @@ function RegisterFormContent() {
 
         {/* Password Field */}
         <div className="space-y-1.5 text-left">
-          <label className="text-xs font-bold text-foreground block">Password</label>
+          <label className="text-xs font-bold text-foreground block">
+            Password
+          </label>
           <div className="relative">
             <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none">
               <Lock className="w-4 h-4" />
             </div>
             <input
               type={showPassword ? "text" : "password"}
-              placeholder="••••••••"
+              placeholder="At least 8 characters"
               {...register("password")}
               className={`w-full pl-10 pr-10 py-3 rounded-xl border text-sm transition-all focus:outline-none focus:ring-2 ${
                 errors.password
@@ -361,7 +376,10 @@ function RegisterFormContent() {
 
       <p className="text-xs text-center text-muted-foreground pt-1">
         Already have an account?{" "}
-        <Link href="/login" className="text-[#D99722] font-bold hover:underline">
+        <Link
+          href={redirect ? `/login?redirect=${encodeURIComponent(redirect)}` : "/login"}
+          className="text-[#D99722] font-bold hover:underline"
+        >
           Log In
         </Link>
       </p>
@@ -381,7 +399,9 @@ function RegisterFormContent() {
 
 export default function RegisterPage() {
   return (
-    <Suspense fallback={<div className="text-center py-10">Loading signup form...</div>}>
+    <Suspense
+      fallback={<div className="text-center py-10">Loading signup form...</div>}
+    >
       <RegisterFormContent />
     </Suspense>
   );

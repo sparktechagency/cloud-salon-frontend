@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import { useSelector } from "react-redux";
 import { StatsSkeletonGrid } from "@/components/ui/skeleton";
-import { getUser } from "@/utils/storage";
 import ChairImage from "@/components/shared/ChairImage";
 import { formatAppointmentStatus, getAppointmentStatusBadgeStyle } from "@/utils/appointment";
 import { AppointmentStatus } from "@/types";
@@ -28,15 +27,12 @@ export default function CustomerOverviewPage() {
   const { data: appointmentsRes, isLoading: isAppointmentsLoading } = useGetMyAppointmentQuery(undefined);
   const overview = overviewRes?.data || {};
 
-  const storedUser = typeof window !== "undefined" ? getUser() : null;
-  const storedDisplayName = typeof window !== "undefined" ? localStorage.getItem("userDisplayName") : null;
-  const currentUser = profileRes?.data || user || storedUser;
+  const currentUser = profileRes?.data || user;
 
   const firstName = currentUser?.firstName || "";
   const lastName = currentUser?.lastName || "";
   const customerFullName =
     `${firstName} ${lastName}`.trim() ||
-    storedDisplayName ||
     currentUser?.name ||
     "Customer";
 

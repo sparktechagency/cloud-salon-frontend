@@ -18,11 +18,20 @@ export const analyticsApi = baseApi.injectEndpoints({
             }),
             providesTags: ["overview"]
         }),
+
+        getSalonOverview: builder.query({
+            query: () => ({
+                url: "/analytics/overview/salon",
+                method: "GET",
+            }),
+            providesTags: ["overview"]
+        }),
     }),
 });
 
 // Export hooks
 export const {
     useGetCustomerOverviewQuery,
-    useGetProfessionalOverviewQuery
+    useGetProfessionalOverviewQuery,
+    useGetSalonOverviewQuery
 } = analyticsApi;

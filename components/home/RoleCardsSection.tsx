@@ -21,9 +21,9 @@ export default function RoleCardsSection() {
     },
     {
       title: "For Businesses",
-      desc: "Join The Cloud Salon reach more customers and professionals.",
+      desc: "Join The Cloud Salon and reach more customers and professionals.",
       img: "/images/hero/role-3.png",
-      link: "/salons",
+      link: "/for-businesses",
     },
   ];
 

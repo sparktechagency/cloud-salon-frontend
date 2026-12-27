@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect, Suspense } from "react";
 import Image from "next/image";
+import ChairImage from "@/components/shared/ChairImage";
 import { useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
@@ -14,6 +15,7 @@ import {
   Image as LucideImage,
   MessageSquare,
   Ban,
+  User,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useGetAllChatsQuery, useDeleteChatMutation } from "@/features/chat/chatApi";
@@ -180,7 +182,7 @@ function CustomerMessagesContent() {
       return {
         id: chat?._id,
         name: "Specialist",
-        avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80",
+        avatar: "",
         isOnline: false,
       };
     }
@@ -193,7 +195,7 @@ function CustomerMessagesContent() {
     const name = `${p.firstName || ""} ${p.lastName || ""}`.trim() || p.email || "Specialist";
     const avatar =
       p.image ||
-      "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80";
+      "";
 
     return {
       id: p._id,
@@ -460,13 +462,9 @@ function CustomerMessagesContent() {
                         {/* Avatar */}
                         <div className="relative shrink-0">
                           <div className="w-11 h-11 rounded-full overflow-hidden relative bg-muted border border-border">
-                            <Image
+                            <ChairImage
                               src={participant.avatar}
-                              alt={participant.name}
-                              fill
-                              className="object-cover"
-                              unoptimized
-                            />
+                              alt={participant.name} size="sm" fallbackIcon={<User className="w-4 h-4 text-muted-foreground" />} />
                           </div>
                           {chat.unreadCount && chat.unreadCount > 0 ? (
                             <span className="absolute -top-1 -right-1 bg-primary text-primary-foreground text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center ring-2 ring-background">
@@ -536,13 +534,9 @@ function CustomerMessagesContent() {
                     </button>
 
                     <div className="relative w-10 h-10 rounded-full overflow-hidden bg-muted shrink-0 border border-border">
-                      <Image
+                      <ChairImage
                         src={activeParticipant.avatar}
-                        alt={activeParticipant.name}
-                        fill
-                        className="object-cover"
-                        unoptimized
-                      />
+                        alt={activeParticipant.name} size="sm" fallbackIcon={<User className="w-4 h-4 text-muted-foreground" />} />
                     </div>
                     <div>
                       <h3 className="font-semibold text-sm sm:text-base text-foreground">

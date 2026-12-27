@@ -12,6 +12,8 @@ import ReviewStep from "@/components/booking/ReviewStep";
 import BookingSummarySidebar from "@/components/booking/BookingSummarySidebar";
 import { useGetSingleProfessionalQuery, useGetServiceByProfessionalQuery } from "@/features/profesional/profesionalApi";
 import { useCreateAppointmentMutation } from "@/features/appointment/appointmentApi";
+import { useGetSettingsQuery } from "@/features/setting/settingApi";
+import { getErrorMessage } from "@/utils/getErrorMessage";
 import { getToken, getUser } from "@/utils/storage";
 
 function BookingFlowContent({ params }: { params: Promise<{ id: string }> }) {
@@ -24,7 +26,7 @@ function BookingFlowContent({ params }: { params: Promise<{ id: string }> }) {
   const user = useSelector((state: { auth?: { token?: string | null; user?: any } }) => state.auth?.user);
 
   // Extract professional ID from query params or route params
-  const proIdParam = searchParams.get("proId") || resolvedParams.id || "6ab73621c8ee0d56b2a1b333";
+  const proIdParam = searchParams.get("proId") || resolvedParams.id;
   const serviceIdsParam = searchParams.get("serviceIds") || searchParams.get("serviceId") || "";
 
   const [step, setStep] = useState<number>(1);
@@ -42,7 +44,7 @@ function BookingFlowContent({ params }: { params: Promise<{ id: string }> }) {
   const proData = {
     id: proObj._id || rawItem?._id || proIdParam,
     name: `${proObj.firstName || ""} ${proObj.lastName || ""}`.trim() || proObj.name || "Specialist",
-    title: roleRef.title || proObj.role || "Beauty Specialist",
+    title: roleRef.title || "",
     avatar: proObj.image || roleRef.photos?.[0] || "",
     location: salonObj.address?.city
       ? `${salonObj.address.city}${salonObj.address.state ? ", " + salonObj.address.state : ""}`
@@ -53,7 +55,7 @@ function BookingFlowContent({ params }: { params: Promise<{ id: string }> }) {
   const servicesList: ServiceItem[] = rawServices.map((s: any) => ({
     _id: s._id,
     name: s.name,
-    priceInUSD: s.priceInUSD || s.price || 50,
+    priceInUSD: Number(s.priceInUSD) || 0,
     durationInMinutes: s.durationInMinutes || 30,
     description: s.description || "",
   }));
@@ -78,7 +80,9 @@ function BookingFlowContent({ params }: { params: Promise<{ id: string }> }) {
   // Multi-service selection state
   const [selectedServices, setSelectedServices] = useState<ServiceItem[]>([]);
   const [selectedDate, setSelectedDate] = useState<string>(getTodayDateString);
-  const [selectedTime, setSelectedTime] = useState<string>("10:30 AM");
+  const [selectedTime, setSelectedTime] = useState<string>("");
+  // Set when the chosen time was taken by someone else before checkout.
+  const [conflictMessage, setConflictMessage] = useState("");
   const [selectedSlot, setSelectedSlot] = useState<{ startsAt: string; endsAt: string } | null>(null);
 
   // Sync selectedServices, date, time, and step from query params
@@ -112,7 +116,10 @@ function BookingFlowContent({ params }: { params: Promise<{ id: string }> }) {
   // Pricing calculations
   const subtotal = selectedServices.reduce((acc, item) => acc + (item.priceInUSD || 0), 0);
   const discount = 0;
-  const platformFee = Math.round(subtotal * 0.10 * 100) / 100;
+  const { data: settingsRes } = useGetSettingsQuery(undefined);
+  const feePercentage = Number(settingsRes?.data?.platformFeePercentage?.customer) || 0;
+  // Shown for information: the server calculates the amount that is charged.
+  const platformFee = Math.round(subtotal * feePercentage) / 100;
   const total = Math.max(0, Math.round((subtotal - discount + platformFee) * 100) / 100);
 
   // RTK Mutation for appointment creation
@@ -149,7 +156,7 @@ function BookingFlowContent({ params }: { params: Promise<{ id: string }> }) {
         return selectedSlot.startsAt;
       }
       const datePart = selectedDate || getTodayDateString(); // YYYY-MM-DD
-      let timePart = selectedTime || "10:30 AM";
+      const timePart = selectedTime;
 
       let hours = 10;
       let minutes = 30;
@@ -205,13 +212,6 @@ function BookingFlowContent({ params }: { params: Promise<{ id: string }> }) {
       professional: proData.id,
       services: selectedServices.map((s) => s._id),
       startsAt: formatStartsAtISO(),
-      pricing: {
-        subtotal,
-        discount,
-        platformFee,
-        serviceFee: platformFee,
-        total,
-      },
     };
 
     try {
@@ -228,7 +228,16 @@ function BookingFlowContent({ params }: { params: Promise<{ id: string }> }) {
         router.push("/customer/bookings");
       }
     } catch (err: any) {
-      toast.error(err?.data?.message || "Failed to create appointment.");
+      const message = getErrorMessage(err, "Failed to create appointment.");
+      if (err?.status === 409) {
+        setConflictMessage(message);
+        setSelectedTime("");
+        setSelectedSlot(null);
+        setStep(3);
+        window.scrollTo({ top: 0 });
+        return;
+      }
+      toast.error(message);
     }
   };
 
@@ -272,10 +281,15 @@ function BookingFlowContent({ params }: { params: Promise<{ id: string }> }) {
             {step === 3 && (
               <TimeStep
                 userId={proObj._id || proData.id || proIdParam}
+                serviceIds={selectedServices.map((s) => s._id)}
+                conflictMessage={conflictMessage}
                 selectedDate={selectedDate}
                 selectedTime={selectedTime}
                 setSelectedTime={setSelectedTime}
-                handleNextStep={handleNextStep}
+                handleNextStep={() => {
+                  setConflictMessage("");
+                  handleNextStep();
+                }}
                 availability={availabilityList}
                 startDate={rawItem?.startDate || proObj?.startDate}
                 endDate={rawItem?.endDate || proObj?.endDate}
@@ -291,6 +305,7 @@ function BookingFlowContent({ params }: { params: Promise<{ id: string }> }) {
                 subtotal={subtotal}
                 discount={discount}
                 platformFee={platformFee}
+                feePercentage={feePercentage}
                 total={total}
                 handleConfirmBooking={handleConfirmBooking}
                 isSubmitting={isSubmitting}
@@ -306,6 +321,7 @@ function BookingFlowContent({ params }: { params: Promise<{ id: string }> }) {
             subtotal={subtotal}
             discount={discount}
             platformFee={platformFee}
+            feePercentage={feePercentage}
             total={total}
           />
         </div>

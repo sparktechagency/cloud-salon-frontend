@@ -1,23 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
+import ChairImage from "@/components/shared/ChairImage";
 import { motion } from "framer-motion";
 import { Sparkles } from "lucide-react";
 import { useGetAllCategoryQuery } from "@/features/category/category";
 
 export default function CategoriesSection() {
-  const { data: categoriesRes, isLoading } = useGetAllCategoryQuery({});
+  const { data: categoriesRes, isLoading } = useGetAllCategoryQuery({ entityType: "service" });
 
   const apiCategories = Array.isArray(categoriesRes?.data) ? categoriesRes.data : [];
-  const categoriesList = apiCategories.map((cat: any, idx: number) => ({
+  const categoriesList = apiCategories.filter((cat: any) => !cat.parentCategory).slice(0, 8).map((cat: any, idx: number) => ({
     id: cat._id || cat.id || `cat-${idx}`,
     title: cat.name || cat.title || "Beauty Service",
     count: cat.totalServices !== undefined ? `${cat.totalServices} Services` : cat.count || "0 Services",
-    img:
-      cat.image ||
-      cat.img ||
-      "https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=800&q=80",
+    img: cat.image || "",
     desc: cat.description || cat.desc || "",
   }));
 
@@ -39,7 +36,7 @@ export default function CategoriesSection() {
           </div>
 
           <Link
-            href="/professionals"
+            href="/services"
             className="self-start sm:self-auto px-5 py-2.5 rounded-md bg-[#E6E3DC] dark:bg-[#252529] hover:bg-[#DDD9D0] dark:hover:bg-[#303036] text-[#2A2A2D] dark:text-zinc-200 text-xs sm:text-sm font-medium transition-colors shadow-2xs shrink-0"
           >
             Browse all services
@@ -80,15 +77,8 @@ export default function CategoriesSection() {
                 href={`/professionals?serviceCategory=${encodeURIComponent(cat.id)}`}
                 className="relative block h-48 sm:h-52 overflow-hidden group/img"
               >
-                <Image
-                  src={cat.img}
-                  alt={cat.title}
-                  fill
-                  unoptimized
-                  sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-                  className="object-cover transition-transform duration-700 group-hover/img:scale-108"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
+                <ChairImage src={cat.img} alt={cat.title} iconType="scissors" size="lg" />
+                <div className="absolute inset-0 z-[2] bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
 
                 <div className="absolute bottom-3 left-4 right-4 text-left z-10">
                   <div className="flex items-center justify-between">

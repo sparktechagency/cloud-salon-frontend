@@ -4,6 +4,8 @@ import React, { useEffect, useState } from "react";
 import { Users, MailPlus, Trash2, ShieldAlert, Loader2, SlidersHorizontal, X } from "lucide-react";
 import { getToken } from "@/utils/storage";
 import { toast } from "sonner";
+import CustomSelect from "@/components/ui/CustomSelect";
+import { useGetServiceByProfessionalQuery } from "@/features/profesional/profesionalApi";
 
 type StaffRole = "manager" | "receptionist" | "employee";
 
@@ -30,6 +32,7 @@ interface StaffMember {
     canViewFinancials?: boolean;
   };
   user?: {
+    _id?: string;
     firstName?: string;
     lastName?: string;
     email?: string;
@@ -59,25 +62,30 @@ export default function BusinessStaffPage() {
   const [staffRole, setStaffRole] = useState<StaffRole>("employee");
   const [canWorkIndependently, setCanWorkIndependently] = useState(true);
   const [chairs, setChairs] = useState<Array<{ _id: string; name: string }>>([]);
-  const [services, setServices] = useState<Array<{ _id: string; name: string }>>([]);
   const [editingMember, setEditingMember] = useState<StaffMember | null>(null);
   const [editChairId, setEditChairId] = useState("");
   const [editServiceIds, setEditServiceIds] = useState<string[]>([]);
   const [editSchedule, setEditSchedule] = useState<WorkScheduleSlot[]>(DEFAULT_SCHEDULE);
   const [savingConfig, setSavingConfig] = useState(false);
 
+  // An employee is booked for the services on their own profile, so those are the ones to choose from.
+  const memberUserId = editingMember?.user?._id;
+  const { data: memberServicesRes } = useGetServiceByProfessionalQuery(
+    { professionalId: memberUserId },
+    { skip: !memberUserId }
+  );
+  const services: Array<{ _id: string; name: string }> =
+    memberUserId && Array.isArray(memberServicesRes?.data) ? memberServicesRes.data : [];
+
   const fetchStaff = async () => {
     setLoading(true);
     try {
       const token = getToken();
-      const [staffRes, chairsRes, servicesRes] = await Promise.all([
+      const [staffRes, chairsRes] = await Promise.all([
         fetch("/api/v1/staff/my-salon", {
           headers: { Authorization: `Bearer ${token}` },
         }),
         fetch("/api/v1/chairs/my-chairs", {
-          headers: { Authorization: `Bearer ${token}` },
-        }).catch(() => null),
-        fetch("/api/v1/services/my-services", {
           headers: { Authorization: `Bearer ${token}` },
         }).catch(() => null),
       ]);
@@ -90,10 +98,6 @@ export default function BusinessStaffPage() {
       if (chairsRes && chairsRes.ok) {
         const cJson = await chairsRes.json();
         setChairs(Array.isArray(cJson?.data) ? cJson.data : []);
-      }
-      if (servicesRes && servicesRes.ok) {
-        const sJson = await servicesRes.json();
-        setServices(Array.isArray(sJson?.data) ? sJson.data : []);
       }
     } catch {
       toast.error("Failed to load salon staff");
@@ -133,7 +137,9 @@ export default function BusinessStaffPage() {
         },
         body: JSON.stringify({
           assignedChair: editChairId || null,
-          qualifiedServices: editServiceIds,
+          qualifiedServices: memberServicesRes
+            ? editServiceIds.filter((id) => services.some((service) => service._id === id))
+            : editServiceIds,
           workSchedule: editSchedule,
         }),
       });
@@ -245,15 +251,15 @@ export default function BusinessStaffPage() {
           <label className="text-xs font-medium text-muted-foreground">
             Role
           </label>
-          <select
+          <CustomSelect
             value={staffRole}
-            onChange={(e) => setStaffRole(e.target.value as StaffRole)}
-            className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
-          >
-            <option value="employee">Salon Employee / Stylist</option>
-            <option value="manager">Salon Manager (No Financials)</option>
-            <option value="receptionist">Receptionist (No Financials)</option>
-          </select>
+            onChange={(val) => setStaffRole(val as StaffRole)}
+            options={[
+              { value: "employee", label: "Salon Employee / Stylist" },
+              { value: "manager", label: "Salon Manager (No Financials)" },
+              { value: "receptionist", label: "Receptionist (No Financials)" },
+            ]}
+          />
         </div>
 
         <button
@@ -401,24 +407,20 @@ export default function BusinessStaffPage() {
 
             <div className="space-y-1.5">
               <label className="text-xs font-semibold">Assigned Station / Chair</label>
-              <select
+              <CustomSelect
                 value={editChairId}
-                onChange={(e) => setEditChairId(e.target.value)}
-                className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
-              >
-                <option value="">Dynamic / Unassigned</option>
-                {chairs.map((c) => (
-                  <option key={c._id} value={c._id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setEditChairId(val)}
+                options={[
+                  { value: "", label: "Dynamic / Unassigned" },
+                  ...chairs.map((c) => ({ value: c._id, label: c.name })),
+                ]}
+              />
             </div>
 
             {services.length > 0 && (
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold">
-                  Qualified Services (leave all unchecked to allow any service)
+                  Services they do at your salon (leave all unchecked to allow every service on their profile)
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-36 overflow-y-auto border rounded-lg p-3">
                   {services.map((srv) => (

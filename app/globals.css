@@ -57,6 +57,12 @@
   visibility: hidden !important;
 }
 
+html,
+body {
+  overflow-x: clip;
+  max-width: 100%;
+}
+
 body {
   top: 0px !important;
 }
@@ -199,79 +205,9 @@ body {
   }
 }
 
-/* Google Places Autocomplete dropdown (.pac-container is appended directly to <body>) */
+/* Dropdown of Google's old address widget. The site has its own list, and a leftover one shows as a stray line. */
 .pac-container {
-  border: 1px solid #e5e7eb;
-  border-radius: 0.5rem;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
-  margin-top: 6px;
-  font-family: var(--font-sans);
-  overflow: hidden;
-  z-index: 9999;
-}
-
-.pac-item {
-  padding: 10px 14px;
-  font-size: 13px;
-  line-height: 1.5;
-  white-space: normal;
-  cursor: pointer;
-  border-top: 1px solid #f3f4f6;
-}
-
-.pac-item:first-child {
-  border-top: none;
-}
-
-.pac-item:hover,
-.pac-item-selected {
-  background-color: #f9fafb;
-}
-
-.pac-item-query {
-  font-size: 13px;
-  font-weight: 500;
-  white-space: normal;
-}
-
-.pac-matched {
-  font-weight: 600;
-  color: #D99722;
-}
-
-/* Dark mode support for Google Places Autocomplete dropdown */
-.dark .pac-container {
-  background-color: #1a1917;
-  border-color: rgba(255, 255, 255, 0.15);
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.4);
-}
-
-.dark .pac-item {
-  color: #d4d4d8;
-  border-top-color: rgba(255, 255, 255, 0.08);
-}
-
-.dark .pac-item:hover,
-.dark .pac-item-selected {
-  background-color: #262421;
-}
-
-.dark .pac-item-query {
-  color: #ffffff;
-}
-
-.dark .pac-matched {
-  color: #D99722;
-}
-
-.dark .pac-icon {
-  filter: invert(0.85);
-}
-
-/* Hide the "powered by Google" footer */
-.pac-container:after {
   display: none !important;
-  height: 0;
 }
 
 @keyframes marquee {

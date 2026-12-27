@@ -1,5 +1,5 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import ProfessionalWorkspacePage from "../workspace/page";
-
-export default ProfessionalWorkspacePage;
+export default function MyRentalsRedirect() {
+  redirect("/professional/workspace?tab=rentals");
+}
